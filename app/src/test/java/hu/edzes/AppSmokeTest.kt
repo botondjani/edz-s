@@ -107,8 +107,6 @@ class AppSmokeTest {
         tab("Előzmények")
         tab("Edzés")
         shot("ma-inditas")
-        rule.onNodeWithText("Otthoni erő B").performScrollTo()
-        shot("ma-otthoni-ero")
         rule.onNodeWithText("6 × 400 m / 90 mp").performScrollTo().performClick()
         val service = Robolectric.buildService(PlayerService::class.java).create().startCommand(0, 0)
         rule.waitForIdle()
@@ -280,6 +278,8 @@ class AppSmokeTest {
         runBlocking { app.db.dao().insertPlanned(Sheet.parsePlan(answer).first) }
         await { rule.onAllNodesWithText("Indítás").fetchSemanticsNodes().size == 1 }
         shot("ma")
+        rule.onNodeWithText("Otthoni erő B").performScrollTo()
+        shot("ma-otthoni-ero")
         rule.onNodeWithContentDescription("Következő hét").performScrollTo().performClick()
         rule.onNodeWithText("Jövő hét").assertIsDisplayed()
         rule.onNodeWithText("Intervall futás").performScrollTo().assertIsDisplayed()
