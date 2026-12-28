@@ -9,15 +9,18 @@ fun sportEmoji(sport: String) = when (sport) {
     "run" -> "🏃"; "bike", "indoor" -> "🚴"; "swim" -> "🏊"; "strength" -> "🏋️"; "hiit" -> "⏱️"; "walk" -> "🚶"; "football" -> "⚽"; else -> "💪"
 }
 
-/** A kardió sportokat az óra rögzíti; a többit (konditerem) az app. Tervpárosításnál a termi sportok felcserélhetők. */
-fun isCardio(sport: String) = sport in setOf("run", "bike", "indoor", "swim", "walk")
+/** Folyamatos mozgás, sorozatok nélkül (szabadban GPS-szel); a többi konditermi. Tervpárosításnál a termi sportok felcserélhetők. */
+fun isCardio(sport: String) = sport in setOf("run", "bike", "indoor", "swim", "walk", "football")
+
+/** Focinál a kilométeridő semmit nem mond: tempó és részidők helyett hőtérkép van. */
+fun hasPace(sport: String) = sport != "football"
 
 /** Ezeknél nincs GPS: a telefon az időt (és a pulzust) méri, a távot a végén írjuk be. */
 fun isIndoor(sport: String) = sport == "swim" || sport == "indoor"
 fun isRide(sport: String) = sport == "bike" || sport == "indoor"
 fun paceUnit(sport: String) = if (isRide(sport)) "km/h" else if (sport == "swim") "perc/100 m" else "perc/km"
 
-fun sportGroup(sport: String) = if (isRide(sport)) "bike" else if (isCardio(sport) || sport == "football") sport else "gym"
+fun sportGroup(sport: String) = if (isRide(sport)) "bike" else if (isCardio(sport)) sport else "gym"
 
 fun stravaType(sport: String) = when (sport) {
     "run" -> "Run"; "bike", "indoor" -> "Ride"; "swim" -> "Swim"; "strength" -> "WeightTraining"

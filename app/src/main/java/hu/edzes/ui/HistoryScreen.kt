@@ -49,7 +49,10 @@ import hu.edzes.data.SetLog
 import hu.edzes.data.Tracks
 import hu.edzes.model.describe
 import hu.edzes.model.fmtMeters
+import hu.edzes.model.hasPace
+import hu.edzes.model.heatmap
 import hu.edzes.model.isCardio
+import hu.edzes.model.trainingLoad
 import hu.edzes.model.paceUnit
 import hu.edzes.model.paceSeries
 import hu.edzes.model.zoneSeconds
@@ -106,12 +109,12 @@ fun HistoryScreen() {
 }
 
 private val MONTH = DateTimeFormatter.ofPattern("yyyy. LLLL", HU)
-private fun fmtHours(s: Int) = if (s >= 3600) "${s / 3600} ó ${s % 3600 / 60} p" else "${s / 60} p"
+fun fmtHours(s: Int) = if (s >= 3600) "${s / 3600} ó ${s % 3600 / 60} p" else "${s / 60} p"
 
 private fun Activity.stats() = listOfNotNull(
     fmtClock(durationS.toLong()),
     distanceM?.let(::fmtKm),
-    distanceM?.takeIf { it > 0 }?.let { fmtPace((durationS / (it / 1000)).toInt(), sport) + " " + paceUnit(sport).removePrefix("perc") },
+    distanceM?.takeIf { it > 0 && hasPace(sport) }?.let { fmtPace((durationS / (it / 1000)).toInt(), sport) + " " + paceUnit(sport).removePrefix("perc") },
     avgHr?.let { "♥ $it" },
     calories?.let { "$it kcal" },
 ).joinToString(" · ")
@@ -144,7 +147,7 @@ fun ActivityRow(a: Activity, onClick: () -> Unit) {
 fun StatGrid(a: Activity, modifier: Modifier = Modifier) = Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
     Stat("idő", fmtClock(a.durationS.toLong()))
     a.distanceM?.let { Stat("km", "%.2f".format(HU, it / 1000)) }
-    a.distanceM?.takeIf { it > 0 }?.let { Stat(paceUnit(a.sport), fmtPace((a.durationS / (it / 1000)).toInt(), a.sport)) }
+    a.distanceM?.takeIf { it > 0 && hasPace(a.sport) }?.let { Stat(paceUnit(a.sport), fmtPace((a.durationS / (it / 1000)).toInt(), a.sport)) }
     a.avgHr?.let { Stat("átlagpulzus", "$it") }
 }
 
@@ -219,7 +222,7 @@ fun ActivityDialog(a: Activity, onDismiss: () -> Unit) {
                 Text(Instant.ofEpochMilli(a.startMs).atZone(ZoneId.systemDefault()).format(TIME_FORMAT), Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.outline)
                 StatGrid(a, Modifier.padding(vertical = 12.dp))
                 Text(
-                    "Forrás: " + when (a.source) { "app" -> "ez az app"; "hc" -> "Health Connect"; else -> "Strava" },
+                    "Forrás: " + when (a.source) { "app" -> "ez az app"; "hc" -> "Health Connect"; else -> "Strava" } + " · terhelés: ${trainingLoad(a, maxHr).toInt()}",
                     style = MaterialTheme.typography.bodySmall,
                 )
 
@@ -227,9 +230,12 @@ fun ActivityDialog(a: Activity, onDismiss: () -> Unit) {
 
                 val gps = points.filter { it.lat != null && it.lon != null }
                 if (gps.size >= 2) {
-                    Section("Útvonal")
-                    RouteMap(gps.map { it.lat!! to it.lon!! }, sportColor(a.sport))
-                    val pace = paceSeries(gps.map { Triple(it.timeMs, it.lat!!, it.lon!!) }).filter { it < 1200 }   // 20 perc/km fölött állásnak számít
+                    val track = gps.map { Triple(it.timeMs, it.lat!!, it.lon!!) }
+                    val heat = remember(points) { if (a.sport == "football") heatmap(track) else null }
+                    Section(if (heat != null) "Hőtérkép" else "Útvonal")
+                    RouteMap(gps.map { it.lat!! to it.lon!! }, sportColor(a.sport), heat)
+                    if (heat != null) Text("Minél sötétebb, annál több időt töltöttél ott.", style = MaterialTheme.typography.bodySmall)
+                    val pace = if (heat != null) emptyList() else paceSeries(track).filter { it < 1200 }   // 20 perc/km fölött állásnak számít
                     if (pace.size >= 2) {
                         Section(if (a.sport == "bike") "Sebesség" else "Tempó")
                         LineChart(listOf(sportColor(a.sport) to pace), invert = true)

@@ -102,7 +102,7 @@ object Sheet {
             val date = runCatching { LocalDate.parse(s("datum")) }.getOrNull() 
             if (date == null) { errors += "${s("cim")}: rossz dátum"; return@mapNotNull null }
             val workout = buildJsonObject {
-                put("title", s("cim")); put("sport", s("sport"))
+                put("title", s("cim")); put("sport", s("sport").let { if (it.equals(sportName("indoor"), ignoreCase = true)) "indoor" else it })   // a script ezt a nevet még nem fordítja
                 if (s("cel").isNotEmpty()) put("target", s("cel"))
                 if (s("megjegyzes").isNotEmpty()) put("notes", s("megjegyzes"))
                 s("szakaszok").takeIf { it.isNotEmpty() }?.let { b -> put("blocks", runCatching { Json.parseToJsonElement(b) }.getOrDefault(JsonPrimitive("hibás"))) }

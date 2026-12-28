@@ -44,6 +44,7 @@ import hu.edzes.model.Step
 import hu.edzes.model.flatten
 import hu.edzes.model.fmtKg
 import hu.edzes.model.fmtMeters
+import hu.edzes.model.hasPace
 import hu.edzes.model.isCardio
 import hu.edzes.model.isIndoor
 import hu.edzes.model.paceUnit
@@ -139,7 +140,7 @@ fun PlayerScreen(state: PlayerState) {
             if (state.workout.sport != "swim" && (cardio || state.heartRate != null)) Row(Modifier.fillMaxWidth()) {
                 if (cardio && !indoor) {
                     Metric("km", if (state.gps) "%.2f".format(HU, state.totalDistM / 1000) else "–", Modifier.weight(1f))
-                    Metric(paceUnit(state.workout.sport), fmtPace(state.paceSPerKm, state.workout.sport), Modifier.weight(1f))
+                    if (hasPace(state.workout.sport)) Metric(paceUnit(state.workout.sport), fmtPace(state.paceSPerKm, state.workout.sport), Modifier.weight(1f))
                 }
                 Metric(
                     "pulzus" + (state.zone?.takeIf { it > 0 }?.let { " · Z$it" } ?: ""), state.heartRate?.toString() ?: "–", Modifier.weight(1f),

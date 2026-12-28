@@ -2,6 +2,7 @@ package hu.edzes.ui
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.foundation.Canvas
@@ -26,17 +27,21 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import hu.edzes.model.Heat
 import hu.edzes.model.fitMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -74,9 +79,18 @@ private val DARK_MAP = ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
     0f, 0f, 0f, 1f, 0f,
 )))
 
-/** Az útvonal térképen, zöld rajt- és piros célponttal. Internet nélkül a vonal térkép nélkül is látszik. */
+/** A hőtérkép képe: a halvány narancstól a sötétvörösig, ahol keveset voltál, ott átlátszó. */
+private fun Heat.image(): ImageBitmap {
+    val colors = IntArray(values.size) { i ->
+        val v = values[i]
+        if (v < 0.03f) 0 else lerp(Color(0xFFFF9A3C), Color(0xFFA30019), v).copy(alpha = 0.25f + 0.6f * v).toArgb()
+    }
+    return Bitmap.createBitmap(colors, cols, rows, Bitmap.Config.ARGB_8888).asImageBitmap()
+}
+
+/** Az útvonal térképen, zöld rajt- és piros célponttal, vagy (ha van heat) hőtérkép. Internet nélkül a térkép marad csak ki. */
 @Composable
-fun RouteMap(points: List<Pair<Double, Double>>, line: Color) {
+fun RouteMap(points: List<Pair<Double, Double>>, line: Color, heat: Heat? = null) {
     if (points.size < 2) return
     val ctx = LocalContext.current
     val dark = isSystemInDarkTheme()
@@ -84,7 +98,8 @@ fun RouteMap(points: List<Pair<Double, Double>>, line: Color) {
         val w = constraints.maxWidth.toDouble()
         val h = constraints.maxHeight.toDouble()
         val density = LocalDensity.current.density
-        val fit = remember(points, w, h) { fitMap(points, w, h, 28.0 * density, 160.0 * density) }
+        val fit = remember(points, w, h) { fitMap(points, w, h, 28.0 * density, 160.0 * density, if (heat != null) 19 else 18) }
+        val heatImage = remember(heat) { heat?.image() }
         val tiles = remember(fit) { mutableStateMapOf<Pair<Int, Int>, ImageBitmap>() }
         LaunchedEffect(fit) {
             fit.tiles(w, h).forEach { (x, y) ->
@@ -103,6 +118,15 @@ fun RouteMap(points: List<Pair<Double, Double>>, line: Color) {
                 drawImage(image, dstOffset = from, dstSize = IntSize(to.x - from.x, to.y - from.y), colorFilter = if (dark) DARK_MAP else null)
             }
             fun at(p: Pair<Double, Double>) = Offset(fit.x(p.second).toFloat(), fit.y(p.first).toFloat())
+            if (heat != null && heatImage != null) {
+                val from = at(heat.north to heat.west)
+                val to = at(heat.south to heat.east)
+                drawImage(
+                    heatImage, dstOffset = IntOffset(from.x.roundToInt(), from.y.roundToInt()),
+                    dstSize = IntSize((to.x - from.x).roundToInt(), (to.y - from.y).roundToInt()), filterQuality = FilterQuality.Low,
+                )
+                return@Canvas
+            }
             val path = Path()
             points.forEachIndexed { i, p -> at(p).let { if (i == 0) path.moveTo(it.x, it.y) else path.lineTo(it.x, it.y) } }
             for ((color, width) in listOf(casing to 7.dp, line to 4.dp))

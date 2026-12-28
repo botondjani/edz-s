@@ -13,6 +13,13 @@ import hu.edzes.data.Activity
 import hu.edzes.data.Sessions
 import hu.edzes.model.hrHistogram
 import hu.edzes.sync.TrackPoint
+import hu.edzes.model.Health
+import hu.edzes.model.Night
+import hu.edzes.model.Reading
+import hu.edzes.model.SleepPart
+import hu.edzes.model.SleepStage
+import hu.edzes.model.Vital
+import hu.edzes.ui.HealthData
 import hu.edzes.ui.Tiles
 import kotlin.math.cos
 import kotlin.math.sin
@@ -100,6 +107,8 @@ class AppSmokeTest {
         tab("Előzmények")
         tab("Edzés")
         shot("ma-inditas")
+        rule.onNodeWithText("Otthoni erő B").performScrollTo()
+        shot("ma-otthoni-ero")
         rule.onNodeWithText("6 × 400 m / 90 mp").performScrollTo().performClick()
         val service = Robolectric.buildService(PlayerService::class.java).create().startCommand(0, 0)
         rule.waitForIdle()
@@ -204,6 +213,60 @@ class AppSmokeTest {
         return saved
     }
 
+    /** Foci: GPS-szel indul, a részleteknél hőtérkép van útvonal és tempó helyett (kitalált meccs). */
+    private fun football() {
+        val app = rule.activity.app
+        tab("Edzés")
+        rule.onNodeWithText("Foci").performScrollTo().performClick()
+        val service = Robolectric.buildService(PlayerService::class.java).create().startCommand(0, 0)
+        idle(5)
+        rule.onNodeWithText("Nincs GPS", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("perc/km").assertDoesNotExist()
+        shot("lejatszo-football")
+        rule.onNodeWithText("Befejezés").performClick()
+        rule.onNodeWithText("Elvetés").performClick()
+        service.destroy()
+        rule.waitForIdle()
+
+        val start = System.currentTimeMillis() - 2 * 86_400_000L
+        val random = java.util.Random(1)
+        val points = (0..1200).map {
+            TrackPoint(start + it * 3000L, 47.51 + (15 * sin(it / 23.0) + 10 * random.nextGaussian()) / 111_320, 19.05 + (30 * cos(it / 41.0) + 12 * random.nextGaussian()) / 75_200)
+        }
+        val id = runBlocking { app.db.dao().insert(Activity(source = "app", sport = "football", title = "Szerdai meccs", startMs = start, durationS = 3600, distanceM = 5200.0, avgHr = 150)) }
+        Tracks.write(app, id, points)
+        tab("Előzmények")
+        await { rule.onAllNodesWithText("Szerdai meccs").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Szerdai meccs").performClick()
+        await { runCatching { rule.onNodeWithText("Hőtérkép").performScrollTo().assertIsDisplayed() }.isSuccess }
+        repeat(10) { rule.waitForIdle(); Thread.sleep(50) }
+        shot("foci-hoterkep")
+        rule.onNodeWithText("Tempó").assertDoesNotExist()
+        rule.onNodeWithText("Bezárás").performScrollTo().performClick()
+        await { rule.onAllNodesWithText("Bezárás").fetchSemanticsNodes().isEmpty() }
+    }
+
+    /** Egészség fül kitalált adatokkal: rövid mai alvás és magas nyugalmi pulzus, ezért könnyebb napot javasol. */
+    private fun healthTab() {
+        val today = LocalDate.now()
+        val zone = java.time.ZoneId.systemDefault()
+        val nights = (29L downTo 0L).map { ago ->
+            val bed = today.minusDays(ago).atStartOfDay(zone).toInstant().toEpochMilli() + (if (ago == 0L) 70 else -30 + (ago * 17 % 50).toInt()) * 60_000L
+            val cycle = listOf(SleepStage.LIGHT to 25, SleepStage.DEEP to 25, SleepStage.LIGHT to 20, SleepStage.REM to 18, SleepStage.AWAKE to 3)
+            var t = bed
+            Night(bed, bed + (if (ago == 0L) 4 else 5) * 91 * 60_000L, List(if (ago == 0L) 4 else 5) { cycle }.flatten().map { (s, m) -> SleepPart(s, t, t + m * 60_000L).also { t += m * 60_000L } })
+        }
+        fun series(base: Double, wave: Double, last: Double) = (29L downTo 0L).map { Reading(today.minusDays(it), if (it == 0L) last else base + wave * sin(it * 1.7)) }
+        HealthData.load = { Health(nights, linkedMapOf(Vital.RESTING_HR to series(55.0, 1.5, 62.0), Vital.HRV to series(60.0, 6.0, 57.0), Vital.VO2MAX to series(48.0, 0.4, 48.3))) }
+        tab("Egészség")
+        await { rule.onAllNodesWithText("Ma érdemes könnyebbre venni: rövid alvás, magas nyugalmi pulzus", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        shot("egeszseg-alvas")
+        rule.onNodeWithText("VO₂max").performScrollTo().assertIsDisplayed()
+        shot("egeszseg-eletjelek")
+        rule.onNodeWithContentDescription("Előző éjszaka").performScrollTo().performClick()
+        rule.onNodeWithText("Ma éjjel").assertDoesNotExist()
+    }
+
     @Test fun `terv, edzes, mentes`() {
         val app = rule.activity.app
         shadowOf(app).grantPermissions(
@@ -276,6 +339,8 @@ class AppSmokeTest {
         importedRun()
         assertEquals(400.0, withoutGps("Úszás", "swim", "400", "Táv (méter)").distanceM!!, 0.1)
         assertEquals(5500.0, withoutGps("Beltéri bicikli", "indoor", "5,5", "Táv (km, nem kötelező)").distanceM!!, 0.1)
+        football()
+        healthTab()
         tab("Előzmények")
         rule.onNodeWithText("Statisztika").performClick()
         rule.onNodeWithText("Edzettség és fáradtság").performScrollTo().assertIsDisplayed()

@@ -2,6 +2,7 @@ package hu.edzes.data
 
 import android.content.Context
 import androidx.core.content.edit
+import hu.edzes.model.HOME_STRENGTH
 import hu.edzes.model.Step
 import hu.edzes.model.Workout
 import hu.edzes.prefs
@@ -12,8 +13,13 @@ import java.io.File
 
 /** Elmentett, bármikor indítható edzések (pl. intervall sablonok). */
 object Templates {
-    fun load(ctx: Context): List<Workout> =
-        runCatching { Json.decodeFromString<List<Workout>>(ctx.prefs.getString("templates", "[]")!!) }.getOrDefault(emptyList())
+    fun load(ctx: Context): List<Workout> {
+        val saved = runCatching { Json.decodeFromString<List<Workout>>(ctx.prefs.getString("templates", "[]")!!) }.getOrDefault(emptyList())
+        if (ctx.prefs.getBoolean("home_strength", false)) return saved
+        // Az otthoni erősítő edzések egyszer kerülnek be; utána ugyanúgy törölhetők, mint a többi.
+        ctx.prefs.edit { putBoolean("home_strength", true) }
+        return (saved + HOME_STRENGTH).also { save(ctx, it) }
+    }
 
     fun save(ctx: Context, list: List<Workout>) = ctx.prefs.edit { putString("templates", Json.encodeToString(list)) }
 }

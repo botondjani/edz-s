@@ -28,5 +28,5 @@ a főképernyőn figyelmeztet.
 - `sets` és `timed` blokkban opcionális a `strava_exercise` (a Strava gyakorlatazonosítója, pl. `PULL_UP_GENERIC`);
   nélküle az app a névből választ.
 - **Sport**: `run`, `bike`, `indoor` (beltéri bicikli), `swim`, `strength`, `hiit`, `football`, `walk`, `other`.
-- Táv alapú szakaszt csak GPS-szel léptet magától az app (futás, kerékpár, séta). Úszásnál és beltéri biciklinél a Tovább
+- Táv alapú szakaszt csak GPS-szel léptet magától az app (futás, kerékpár, séta, foci). Úszásnál és beltéri biciklinél a Tovább
   gomb léptet, a teljes távot a végén kell beírni.

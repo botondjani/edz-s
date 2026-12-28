@@ -45,6 +45,7 @@ import hu.edzes.model.Drift
 import hu.edzes.model.drift
 import hu.edzes.model.targetPace
 import hu.edzes.model.hrHistogram
+import hu.edzes.model.hasPace
 import hu.edzes.model.isCardio
 import hu.edzes.model.isIndoor
 import hu.edzes.model.targetZone
@@ -245,7 +246,7 @@ class PlayerService : Service() {
         lastTick = SystemClock.elapsedRealtime()
         Player.service = this
 
-        splits = Splits(if (w.sport == "bike") 5000 else 1000, old?.splits.orEmpty(), old?.splitsMs ?: 0L)
+        splits = Splits(if (!hasPace(w.sport)) Int.MAX_VALUE else if (w.sport == "bike") 5000 else 1000, old?.splits.orEmpty(), old?.splitsMs ?: 0L)
         if (old == null) keepLeftover() else {
             log += old.log
             totalDistM = old.totalDistM
@@ -451,7 +452,7 @@ suspend fun store(ctx: Context, s: Session, points: List<TrackPoint>, hr: List<P
     val splits = Splits(if (s.workout.sport == "bike") 5000 else 1000, s.splits, s.splitsMs)
     val starts = listOf(s.startMs) + s.splitEnds
     // Kilométerenkénti részidők (és a le nem zárt utolsó szakasz) a naplóba, a Strava-leíráshoz és a részletekhez.
-    val splitLogs = if (!cardio || !s.gps) emptyList() else s.splits.mapIndexed { i, sec ->
+    val splitLogs = if (!cardio || !s.gps || !hasPace(s.workout.sport)) emptyList() else s.splits.mapIndexed { i, sec ->
         SetLog(activityId = 0, exercise = PlayerService.SPLIT, durationS = sec, distanceM = splits.splitM.toDouble(), startMs = starts[i], endMs = s.splitEnds[i])
     } + listOfNotNull(splits.rest(s.totalDistM, s.totalMs)?.let { (m, sec) ->
         SetLog(activityId = 0, exercise = PlayerService.SPLIT, durationS = sec, distanceM = m, startMs = starts.last(), endMs = s.savedMs)

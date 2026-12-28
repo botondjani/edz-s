@@ -73,6 +73,7 @@ import hu.edzes.data.PLANNED
 import hu.edzes.data.Planned
 import hu.edzes.data.Sessions
 import hu.edzes.model.DAY_LETTERS
+import hu.edzes.model.easyDayHint
 import hu.edzes.model.monday
 import hu.edzes.model.weekSummary
 import hu.edzes.player.Player
@@ -111,6 +112,8 @@ fun TodayScreen() {
         HealthConnectCard()
         // Csak a baj látszik itt; a rendben lefutott szinkron részletei a Beállításokban vannak.
         if ("hiba" in syncStatus || "FIGYELEM" in syncStatus) Notice(syncStatus)
+        val hint by produceState<String?>(null, syncing) { value = runCatching { HealthData.load(ctx) }.getOrNull()?.let { easyDayHint(it, today) } }
+        hint?.let { Notice(it) }
         val waiting = activities.filter { it.needsRoute }
         if (waiting.isNotEmpty())
             Notice("${waiting.size} edzés útvonalának feltöltéséhez engedély kell. Koppints ide, és válaszd a „Minden útvonal engedélyezése” lehetőséget.") { openActivity = waiting.first().id }
@@ -135,6 +138,7 @@ fun TodayScreen() {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             QuickStart("swim", "Úszás") { start(Workout(sportName("swim"), "swim"), null) }
             QuickStart("strength", "Súlyzós") { start(Workout("Súlyzós edzés", "strength"), null) }
+            QuickStart("football", "Foci") { start(Workout(sportName("football"), "football"), null) }
             QuickStart("hiit", "Intervall") { intervalDialog = true }
         }
 

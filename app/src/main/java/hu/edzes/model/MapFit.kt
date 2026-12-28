@@ -28,11 +28,11 @@ private fun lonFraction(lon: Double) = (lon + 180) / 360
 private fun latFraction(lat: Double) = Math.toRadians(lat).let { (1 - ln(tan(it) + 1 / cos(it)) / PI) / 2 }
 
 /** Középre igazítva úgy nagyít, hogy az egész útvonal pad margóval elférjen. minTile: ennél kisebbre nem kicsinyítünk egy csempét. */
-fun fitMap(points: List<Pair<Double, Double>>, w: Double, h: Double, pad: Double, minTile: Double): MapFit {
+fun fitMap(points: List<Pair<Double, Double>>, w: Double, h: Double, pad: Double, minTile: Double, maxZoom: Int = 18): MapFit {
     val x0 = lonFraction(points.minOf { it.second }); val x1 = lonFraction(points.maxOf { it.second })
     val y0 = latFraction(points.maxOf { it.first }); val y1 = latFraction(points.minOf { it.first })
     val fit = minOf((w - 2 * pad) / (x1 - x0).coerceAtLeast(1e-9), (h - 2 * pad) / (y1 - y0).coerceAtLeast(1e-9))
-    val world = fit.coerceIn(minTile, minTile * (1 shl 18))   // egészen rövid útvonalnál sem nagyítunk a háztömb alá
+    val world = fit.coerceIn(minTile, minTile * (1 shl maxZoom))   // egészen rövid útvonalnál sem nagyítunk a háztömb alá
     val zoom = floor(log2(world / minTile)).toInt()
     return MapFit(zoom, world / (1 shl zoom), (x0 + x1) / 2 * world - w / 2, (y0 + y1) / 2 * world - h / 2)
 }

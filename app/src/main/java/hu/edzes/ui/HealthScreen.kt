@@ -1,0 +1,289 @@
+package hu.edzes.ui
+
+import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.health.connect.client.PermissionController
+import hu.edzes.model.DAY_LETTERS
+import hu.edzes.model.Health
+import hu.edzes.model.Night
+import hu.edzes.model.Reading
+import hu.edzes.model.SleepStage
+import hu.edzes.model.Vital
+import hu.edzes.model.bedMinutes
+import hu.edzes.model.easyDayHint
+import hu.edzes.model.normalRange
+import hu.edzes.sync.Hc
+import hu.edzes.sync.Sync
+import kotlinx.coroutines.CancellationException
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/** Az egészségadatok forrása: a Health Connect. null = nincs hozzá engedély. (A tesztek lecserélik.) */
+object HealthData {
+    var load: suspend (Context) -> Health? = { ctx -> if (Hc.available(ctx)) Hc(ctx).health() else null }
+}
+
+private val SHORT = DateTimeFormatter.ofPattern("MMM d.", HU)
+
+/** 0 = éjfél; a negatív perc az előző este (-20 -> "23:40"). */
+private fun fmtMinutes(m: Int) = Math.floorMod(m, 1440).let { "%d:%02d".format(it / 60, it % 60) }
+private fun Vital.format(v: Double) = "%.${decimals}f".format(HU, v)
+
+/** Alvásszakaszok színei, világos és sötét felületre külön kiválasztva. */
+@Composable
+private fun stageColor(s: SleepStage): Color = if (isSystemInDarkTheme()) when (s) {
+    SleepStage.AWAKE -> Color(0xFFE8703A); SleepStage.REM -> Color(0xFF17A590); SleepStage.LIGHT -> Color(0xFF5C9DF5); SleepStage.DEEP -> Color(0xFF8650D8)
+} else when (s) {
+    SleepStage.AWAKE -> Color(0xFFD9541E); SleepStage.REM -> Color(0xFF0F9D8A); SleepStage.LIGHT -> Color(0xFF4C8DF0); SleepStage.DEEP -> Color(0xFF5B3FC4)
+}
+
+/** Alvás és életjelek a Health Connectből, a saját szokásos sávhoz mérve. */
+@Composable
+fun HealthScreen() {
+    val ctx = LocalContext.current
+    val syncing by Sync.running.collectAsState()
+    val available = remember { Hc.available(ctx) }
+    var tick by remember { mutableIntStateOf(0) }
+    var loaded by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var health by remember { mutableStateOf<Health?>(null) }
+    LaunchedEffect(syncing, tick) {
+        try {
+            health = HealthData.load(ctx)
+            error = null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = "Nem sikerült beolvasni az egészségadatokat: ${e.message}"
+        }
+        loaded = true
+    }
+    val request = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { tick++ }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Title("Egészség")
+        error?.let { Notice(it) }
+        val h = health
+        if (loaded && error == null && !available && h == null) Notice("A Health Connect nem érhető el ezen a telefonon, az egészségadatok onnan jönnének.")
+        else if (loaded && error == null && (h == null || h.missingPermission))
+            Notice("Az alvás, a nyugalmi pulzus és a többi adat megjelenítéséhez engedély kell. Koppints ide, és engedélyezd mindet.") { request.launch(Hc.REQUEST) }
+        if (h == null) return@Column
+
+        easyDayHint(h, LocalDate.now())?.let { Notice(it) }
+        if (h.nights.isEmpty() && h.vitals.values.all { it.isEmpty() })
+            Text("Még nincs adat. A Google Health appban kapcsold be a Health Connect szinkront az alvásra és az életjelekre is.")
+        if (h.nights.isNotEmpty()) { SleepPanel(h.nights); SchedulePanel(h.nights) }
+        h.vitals.forEach { (vital, readings) -> if (readings.isNotEmpty()) VitalPanel(vital, readings) }
+        Text(
+            "Az utolsó 30 nap a Health Connectből. A szokásos sáv és az alváspontszám az app saját számítása, a Google értékeitől eltérhet. " +
+                "Véroxigént a Google Health nem ad át más appnak.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
+        )
+    }
+}
+
+/** Egy éjszaka, lapozható: idő, pontszám, hatékonyság és az alvásszakaszok időben. */
+@Composable
+private fun SleepPanel(nights: List<Night>) {
+    var back by remember { mutableIntStateOf(0) }
+    val n = nights[(nights.size - 1 - back).coerceIn(nights.indices)]
+    Panel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Alvás", style = MaterialTheme.typography.titleMedium)
+                Text(if (n.day == LocalDate.now()) "Ma éjjel" else fmtDay(n.day), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline)
+            }
+            IconButton(enabled = back < nights.size - 1, onClick = { back++ }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Előző éjszaka") }
+            IconButton(enabled = back > 0, onClick = { back-- }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Következő éjszaka") }
+        }
+        Row(Modifier.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            Stat("alvás", fmtHours(n.asleepS))
+            n.score?.let { Stat("pont (saját)", "$it") }
+            if (n.parts.isNotEmpty()) Stat("hatékonyság", "${(n.efficiency * 100).roundToInt()}%")
+        }
+        if (n.parts.isNotEmpty()) Row(Modifier.height(128.dp)) {
+            Column(Modifier.width(76.dp)) {
+                SleepStage.entries.forEach { s ->
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(10.dp).clip(CircleShape).background(stageColor(s)))
+                        Text(s.label, Modifier.padding(start = 6.dp), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            val colors = SleepStage.entries.map { stageColor(it) }
+            val grid = MaterialTheme.colorScheme.outlineVariant
+            Canvas(Modifier.weight(1f).height(128.dp)) {
+                val lane = size.height / SleepStage.entries.size
+                for (i in SleepStage.entries.indices) drawLine(grid, Offset(0f, (i + 0.5f) * lane), Offset(size.width, (i + 0.5f) * lane), 1f)
+                fun x(ms: Long) = size.width * (ms - n.startMs) / (n.endMs - n.startMs)
+                for (p in n.parts) drawRoundRect(
+                    colors[p.stage.ordinal], Offset(x(p.startMs), p.stage.ordinal * lane + lane * 0.2f),
+                    Size((x(p.endMs) - x(p.startMs)).coerceAtLeast(2f), lane * 0.6f), CornerRadius(2.dp.toPx()),
+                )
+            }
+            Column(Modifier.width(92.dp), horizontalAlignment = Alignment.End) {
+                val inBed = (n.endMs - n.startMs) / 1000.0
+                SleepStage.entries.forEach { s ->
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                        Text("${fmtHours(n.seconds(s))} · ${(n.seconds(s) * 100 / inBed).roundToInt()}%", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp, start = if (n.parts.isEmpty()) 0.dp else 76.dp, end = if (n.parts.isEmpty()) 0.dp else 92.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            for (ms in listOf(n.startMs, n.endMs)) Text(fmtMinutes(bedMinutes(ms)), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)
+        }
+    }
+}
+
+/** Alvásrend: az utolsó 7 nap fekvése és ébredése egy közös időtengelyen. */
+@Composable
+private fun SchedulePanel(nights: List<Night>) {
+    val today = LocalDate.now()
+    val week = nights.filter { it.day > today.minusDays(7) }.associateBy { it.day }
+    if (week.isEmpty()) return
+    val list = week.values
+    val from = Math.floorDiv(list.minOf { bedMinutes(it.startMs) }, 60) * 60
+    val to = list.maxOf { bedMinutes(it.startMs) + ((it.endMs - it.startMs) / 60_000).toInt() }.let { Math.floorDiv(it + 59, 60) * 60 }
+    val color = stageColor(SleepStage.LIGHT)
+    val track = MaterialTheme.colorScheme.surfaceVariant
+    Panel {
+        Text("Alvásrend, utolsó 7 nap", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Átlag ${fmtHours(list.map { it.asleepS }.average().toInt())} · fekvés ${fmtMinutes(list.map { bedMinutes(it.startMs) }.average().roundToInt())} · " +
+                "ébredés ${fmtMinutes(list.map { bedMinutes(it.startMs) + ((it.endMs - it.startMs) / 60_000).toInt() }.average().roundToInt())}",
+            Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline,
+        )
+        for (i in 6L downTo 0L) {
+            val day = today.minusDays(i)
+            val n = week[day]
+            Row(Modifier.height(24.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(DAY_LETTERS[day.dayOfWeek.value - 1], Modifier.width(32.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)
+                Canvas(Modifier.weight(1f).height(12.dp)) {
+                    fun x(m: Int) = size.width * (m - from) / (to - from)
+                    drawRoundRect(track, cornerRadius = CornerRadius(4.dp.toPx()))
+                    if (n != null) bedMinutes(n.startMs).let { b ->
+                        val end = b + ((n.endMs - n.startMs) / 60_000).toInt()
+                        drawRoundRect(color, Offset(x(b), 0f), Size(x(end) - x(b), size.height), CornerRadius(4.dp.toPx()))
+                    }
+                }
+                Text(n?.let { fmtHours(it.asleepS) } ?: "–", Modifier.width(72.dp).padding(start = 8.dp), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 72.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            for (m in listOf(from, to)) Text(fmtMinutes(m), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+        }
+    }
+}
+
+/** Egy érték: a legutóbbi (vagy a görbén megkoppintott) nap, a szokásos sávhoz mérve, és a 30 napos görbe. */
+@Composable
+private fun VitalPanel(vital: Vital, readings: List<Reading>) {
+    var picked by remember(readings) { mutableStateOf<Reading?>(null) }
+    val shown = picked ?: readings.last()
+    val range = normalRange(vital, readings)
+    Panel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(vital.label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Text(if (shown.day == LocalDate.now()) "ma" else shown.day.format(SHORT), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline)
+        }
+        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.Bottom) {
+            Text(vital.format(shown.value), style = MaterialTheme.typography.headlineMedium)
+            Text(" ${vital.unit}", Modifier.padding(bottom = 4.dp).weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline)
+            range?.let {
+                Text(
+                    if (shown.value > it.endInclusive) "↑ szokatlanul magas" else if (shown.value < it.start) "↓ szokatlanul alacsony" else "✓ szokásos",
+                    Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+        if (readings.size >= 2) {
+            TrendChart(readings, range, MaterialTheme.colorScheme.primary, picked) { picked = if (it === picked) null else it }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                for (r in listOf(readings.first(), readings.last())) Text(r.day.format(SHORT), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+            }
+            Text(
+                "legalacsonyabb ${vital.format(readings.minOf { it.value })} · legmagasabb ${vital.format(readings.maxOf { it.value })}" +
+                    (range?.let { " · szokásos sáv ${vital.format(it.start)}–${vital.format(it.endInclusive)}" } ?: ""),
+                Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
+/** Napi értékek vonala, mögötte a szokásos sávval. Koppintásra a legközelebbi nap választható ki. */
+@Composable
+private fun TrendChart(readings: List<Reading>, band: ClosedFloatingPointRange<Double>?, color: Color, picked: Reading?, onPick: (Reading) -> Unit) {
+    val first = readings.first().day
+    val days = ChronoUnit.DAYS.between(first, readings.last().day).coerceAtLeast(1)
+    val lo = minOf(readings.minOf { it.value }, band?.start ?: Double.MAX_VALUE)
+    val span = (maxOf(readings.maxOf { it.value }, band?.endInclusive ?: -Double.MAX_VALUE) - lo).takeIf { it > 0 } ?: 1.0
+    fun part(r: Reading) = ChronoUnit.DAYS.between(first, r.day).toFloat() / days
+    val bandColor = MaterialTheme.colorScheme.surfaceVariant
+    val surface = MaterialTheme.colorScheme.surfaceContainer
+    Canvas(
+        Modifier.fillMaxWidth().height(104.dp).padding(vertical = 8.dp)
+            .pointerInput(readings) { detectTapGestures { tap -> onPick(readings.minBy { abs(part(it) - tap.x / size.width) }) } },
+    ) {
+        val inset = 6.dp.toPx()   // hogy a szélső pont se lógjon ki
+        fun at(r: Reading) = Offset(inset + (size.width - 2 * inset) * part(r), y(r.value, lo, span))
+        band?.let { drawRoundRect(bandColor, Offset(0f, y(it.endInclusive, lo, span)), Size(size.width, y(it.start, lo, span) - y(it.endInclusive, lo, span)), CornerRadius(4.dp.toPx())) }
+        val path = Path()
+        readings.forEachIndexed { i, r -> at(r).let { if (i == 0) path.moveTo(it.x, it.y) else path.lineTo(it.x, it.y) } }
+        drawPath(path, color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        val mark = at(picked ?: readings.last())
+        drawCircle(surface, 6.dp.toPx(), mark)
+        drawCircle(color, 4.dp.toPx(), mark)
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.y(v: Double, lo: Double, span: Double) = (size.height * (1 - (v - lo) / span)).toFloat()

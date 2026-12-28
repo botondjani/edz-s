@@ -211,7 +211,7 @@ fun trainingReport(
         val parts = mutableListOf("idő ${clock(a.durationS)}")
         a.distanceM?.let {
             parts += "táv ${km(it)}"
-            if (it > 0 && !isRide(a.sport)) parts += if (a.sport == "swim") "tempó ${clock((a.durationS / (it / 100)).toInt())}/100 m" else "tempó ${clock((a.durationS / (it / 1000)).toInt())}/km"
+            if (it > 0 && hasPace(a.sport) && !isRide(a.sport)) parts += if (a.sport == "swim") "tempó ${clock((a.durationS / (it / 100)).toInt())}/100 m" else "tempó ${clock((a.durationS / (it / 1000)).toInt())}/km"
             if (it > 0 && isRide(a.sport)) parts += "%.1f km/h".format(it / 1000 / (a.durationS / 3600.0))
         }
         a.avgHr?.let { parts += "átlagpulzus $it" }

@@ -4,9 +4,11 @@ Személyes, offline-first Android edzésapp. Nincs saját szerver: minden adat a
 
 - **Edzésterv**: az Életem táblázatból érkezik, amit Claude ír és te hagysz jóvá; az eredmény oda megy vissza.
   Formátum: [`docs/edzesterv.md`](docs/edzesterv.md).
-- **Két fül**: az *Edzés* a mai edzést, a gyorsindítást és a lapozható hetet mutatja (kész / kihagyva jelölés,
-  áthelyezés), az *Előzmények* a megtörtént edzéseket és a statisztikát.
+- **Három fül**: az *Edzés* a mai edzést, a gyorsindítást és a lapozható hetet mutatja (kész / kihagyva jelölés,
+  áthelyezés), az *Előzmények* a megtörtént edzéseket és a statisztikát,
+  az *Egészség* az alvást és az életjeleket.
 - **Edzés indítása** (Edzés fül): Futás / Kerékpár élő idővel, távval, tempóval és pulzussal, GPS-szel rögzítve; Beltéri bicikli / Úszás idővel, a táv a végén írható be;
+  Foci GPS-szel, utána hőtérképpel; két beépített otthoni erősítő edzés;
   Súlyzós edzés sorozatnaplóval és pihenő-visszaszámlálóval; Intervall-szerkesztő (bemelegítés, N × munka idő vagy táv
   szerint + pihenő, levezetés), sablonként menthető. Magyar hangbemondás, zárolt képernyő mellett is; kilométerenként
   a km ideje, átlagtempó és pulzus (képernyőn is), intervallnál részidők; kérésre 2,5 percenként pulzusbemondás.
@@ -16,6 +18,9 @@ Személyes, offline-first Android edzésapp. Nincs saját szerver: minden adat a
   edzés nélkül megmutatja, megtalálja-e az app.
 - **Health Connect**: az órával (Fitbit / Google Health) mért edzések, pulzus, táv, útvonal átvétele; automatikus
   párosítás a napi tervvel. Ha ugyanazt az edzést az app is mérte, a kettőt összevonja. Úszásnál a pulzust az óra adja.
+- **Egészség**: alvásszakaszok, alvásrend, nyugalmi pulzus, HRV, légzésszám, VO₂max, testsúly és napi energia a Health
+  Connectből (utolsó 30 nap), a saját szokásos sávhoz mérve. Az alváspontszám saját számítás. Könnyebb napot csak akkor
+  javasol, ha legalább két mai jel szól mellette; a tervet nem írja át.
 - **Strava**: kétirányú szinkron duplikáció-szűréssel (feltöltés előtt mindig ellenőrzi, nincs-e már időben átfedő edzés
   a Stravában; ha a Stravában dupla edzést lát, figyelmeztet). A súlyzós edzés a Strava erőedzés-nézetébe kerül:
   sorozatokkal és izomtérképpel (a magyar gyakorlatnévből, vagy a terv `strava_exercise` mezőjéből); a leírásba csak a

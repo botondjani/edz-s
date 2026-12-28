@@ -538,4 +538,62 @@ class LogicTest {
         assertEquals(123L, Strava.duplicateId("edzes.tcx duplicate of <a href='/activities/123'>Reggeli futás</a>"))
         assertNull(Strava.duplicateId("The file is empty"))
     }
+
+    private val day = LocalDate.of(2026, 12, 28)
+    private fun readings(vararg v: Double) = v.mapIndexed { i, x -> hu.edzes.model.Reading(day.minusDays(v.size - 1L - i), x) }
+    private fun night(bedMin: Int, vararg parts: Pair<hu.edzes.model.SleepStage, Int>): hu.edzes.model.Night {
+        val bed = day.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() + bedMin * 60_000L
+        var t = bed
+        val list = parts.map { (s, m) -> hu.edzes.model.SleepPart(s, t, t + m * 60_000L).also { t += m * 60_000L } }
+        return hu.edzes.model.Night(bed, t, list)
+    }
+
+    @Test fun `alvas osszesitese es pontszama`() {
+        val s = hu.edzes.model.SleepStage.entries
+        val good = night(-20, s[2] to 240, s[3] to 120, s[1] to 120, s[0] to 20)   // 8 óra alvás, 500 perc az ágyban
+        assertEquals(8 * 3600, good.asleepS)
+        assertEquals(0.96, good.efficiency, 0.001)
+        assertEquals(100, good.score)
+        assertEquals(day, good.day)
+        assertEquals(-20, hu.edzes.model.bedMinutes(good.startMs))
+        val short = night(60, s[2] to 200, s[3] to 40, s[0] to 60)
+        assertEquals(13, short.score)   // 4 óra: 0, 17% mély: 1,7, 80% hatékonyság: 11,4 pont
+        assertNull(night(0, s[2] to 60).score)
+        // naponként a leghosszabb alvás marad, a délutáni szunyókálás kimarad
+        assertEquals(listOf(good), hu.edzes.model.mainNights(listOf(night(840, s[2] to 40), good)))
+    }
+
+    @Test fun `konnyebb nap csak ket jelnel`() {
+        val s = hu.edzes.model.SleepStage.entries
+        val calm = doubleArrayOf(55.0, 54.0, 56.0, 55.0, 54.0, 56.0, 55.0, 55.0)
+        val hr = hu.edzes.model.Vital.RESTING_HR
+        val hrv = hu.edzes.model.Vital.HRV
+        val shortNight = listOf(night(0, s[2] to 300))
+        fun hint(nights: List<hu.edzes.model.Night>, lastHr: Double, lastHrv: Double, today: LocalDate = day) =
+            hu.edzes.model.easyDayHint(hu.edzes.model.Health(nights, mapOf(hr to readings(*calm, lastHr), hrv to readings(*calm, lastHrv))), today)
+        assertNull(hint(shortNight, 55.0, 55.0))
+        assertNull(hint(emptyList(), 62.0, 70.0))   // a magas HRV nem rossz jel
+        assertTrue("rövid alvás, magas nyugalmi pulzus" in hint(shortNight, 62.0, 55.0)!!)
+        assertTrue("alacsony HRV" in hint(emptyList(), 62.0, 40.0)!!)
+        assertNull(hint(shortNight, 62.0, 40.0, day.plusDays(1)))   // tegnapi adatból nincs mai javaslat
+        assertNull(hu.edzes.model.normalRange(hr, readings(55.0, 54.0, 56.0)))
+    }
+
+    @Test fun `hoterkep ott a legerosebb, ahol a legtobb ido telt`() {
+        val here = (0..60).map { Triple(it * 5000L, 47.5, 19.0) }
+        val there = (1..10).map { Triple(300_000L + it * 5000L, 47.5005, 19.001) }
+        val heat = hu.edzes.model.heatmap(here + there)!!
+        fun at(lat: Double, lon: Double) = heat.values[((heat.north - lat) / (heat.north - heat.south) * heat.rows).toInt() * heat.cols + ((lon - heat.west) / (heat.east - heat.west) * heat.cols).toInt()]
+        assertEquals(1f, at(47.5, 19.0), 0.01f)
+        assertTrue(at(47.5005, 19.001) in 0.05f..0.5f)
+        assertEquals(0f, at(47.50025, 19.0005), 0.01f)
+        assertNull(hu.edzes.model.heatmap(here.take(1)))
+    }
+
+    @Test fun `otthoni erosites`() {
+        for (w in hu.edzes.model.HOME_STRENGTH) {
+            assertTrue(w.blocks.last().blocks.all { it.strava in StravaExercises.ALL })
+            assertEquals(3, w.steps().count { it.exercise == w.blocks.last().blocks.first().name })
+        }
+    }
 }
