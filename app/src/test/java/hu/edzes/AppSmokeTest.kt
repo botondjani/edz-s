@@ -172,7 +172,7 @@ class AppSmokeTest {
         await { rule.onAllNodesWithText("Körút").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Körút").performClick()
         await { runCatching { rule.onNodeWithText("Idő a zónákban").performScrollTo().assertIsDisplayed() }.isSuccess }
-        rule.onNodeWithText("Kemény").assertExists()
+        rule.onNodeWithText("Nagyon könnyű").performScrollTo().assertIsDisplayed()
         shot("futas-zonak")
         rule.onNodeWithText("Útvonal").performScrollTo()
         repeat(10) { rule.waitForIdle(); Thread.sleep(50) }   // a csempék háttérszálon dekódolódnak
