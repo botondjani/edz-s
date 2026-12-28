@@ -99,14 +99,6 @@ data class Backup(
 
 @Dao
 interface EdzesDao {
-    @Query("SELECT * FROM Program ORDER BY id DESC") fun programs(): Flow<List<Program>>
-    @Insert suspend fun insert(p: Program): Long
-    @Query("DELETE FROM Program WHERE id = :id") suspend fun deleteProgramRow(id: Long)
-    @Query("DELETE FROM Planned WHERE programId = :id AND status != 'DONE'") suspend fun deleteOpenPlanned(id: Long)
-
-    @Transaction
-    suspend fun deleteProgram(id: Long) { deleteOpenPlanned(id); deleteProgramRow(id) }
-
     @Query("SELECT * FROM Planned ORDER BY date, id") fun planned(): Flow<List<Planned>>
     @Query("SELECT * FROM Planned WHERE date = :date ORDER BY id") suspend fun plannedOn(date: Long): List<Planned>
     @Query("SELECT * FROM Planned WHERE id = :id") suspend fun plannedById(id: Long): Planned?

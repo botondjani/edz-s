@@ -56,18 +56,6 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="edzes" android:host="localhost" />
             </intent-filter>
-            <!-- Program megosztása szövegként (pl. a Claude appból) -->
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
-            </intent-filter>
-            <!-- .json fájl megnyitása -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:scheme="content" android:mimeType="application/json" />
-            </intent-filter>
             <!-- Health Connect: engedélyek indoklása (Android 13-ig) -->
             <intent-filter>
                 <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />

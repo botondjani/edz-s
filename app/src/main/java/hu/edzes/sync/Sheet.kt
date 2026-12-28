@@ -8,7 +8,7 @@ import hu.edzes.data.Feedback
 import hu.edzes.data.PLANNED
 import hu.edzes.data.Planned
 import hu.edzes.maxHr
-import hu.edzes.model.ProgramParser
+import hu.edzes.model.WorkoutParser
 import hu.edzes.model.dayOfMs
 import hu.edzes.model.sportName
 import hu.edzes.model.zoneSeconds
@@ -66,15 +66,16 @@ object Sheet {
             put("eredmenyek", JsonArray(results))
         }
         val answer = post(config.url, body.toString())
-        val rows = parsePlan(answer)
+        val (rows, errors) = parsePlan(answer)
         val (upserts, deletes) = planChanges(planned, rows, today.minusDays(DAYS).toEpochDay(), ctx.prefs.getStringSet("sheet_seen", emptySet())!!)
         upserts.filter { it.id == 0L }.takeIf { it.isNotEmpty() }?.let { dao.insertPlanned(it) }
         upserts.filter { it.id != 0L }.forEach { dao.update(it) }
-        deletes.forEach { dao.deletePlanned(it.id) }
+        // Hibás sornál nem törlünk: lehet, hogy épp egy meglévő edzés sora romlott el.
+        if (errors.isEmpty()) deletes.forEach { dao.deletePlanned(it.id) }
         ctx.prefs.edit { putStringSet("sheet_seen", rows.map(::key).toSet()) }
         // Ha az edzés már megvolt, mielőtt a terv megérkezett volna, most párosítjuk.
         if (upserts.isNotEmpty()) dao.activitiesSince(since).filter { a -> !a.hidden && planned.none { it.activityId == a.id } }.forEach { matchPlan(dao, it) }
-        return "Életem: ${rows.size} tervezett edzés"
+        return "Életem: ${rows.size} tervezett edzés" + if (errors.isEmpty()) "" else ". FIGYELEM, hibás sor: ${errors.joinToString("; ")}"
     }
 
     fun result(a: Activity, f: Feedback?, extId: String?, maxHr: Int): JsonObject = buildJsonObject {
@@ -90,24 +91,28 @@ object Sheet {
         f?.let { put("nehezseg", it.difficulty); it.note?.let { n -> put("megjegyzes", n) } }
     }
 
-    /** A táblázat jóváhagyott sorai. A hibás sort kihagyjuk, hogy a többi attól még megérkezzen. */
-    fun parsePlan(answer: String): List<Planned> {
+    /** A táblázat jóváhagyott sorai, és a hibás sorok oka. A hibás sort kihagyjuk, hogy a többi attól még megérkezzen. */
+    fun parsePlan(answer: String): Pair<List<Planned>, List<String>> {
         val root = Json.parseToJsonElement(answer).jsonObject
         root["hiba"]?.jsonPrimitive?.contentOrNull?.let { throw IllegalStateException(it) }
-        return root["terv"]!!.jsonArray.mapNotNull { e ->
+        val errors = mutableListOf<String>()
+        val rows = root["terv"]!!.jsonArray.mapNotNull { e ->
             val o = e.jsonObject
             fun s(key: String) = o[key]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-            val date = runCatching { LocalDate.parse(s("datum")) }.getOrNull() ?: return@mapNotNull null
-            // Ugyanaz az ellenőrzés, mint az importált programoknál.
+            val date = runCatching { LocalDate.parse(s("datum")) }.getOrNull() 
+            if (date == null) { errors += "${s("cim")}: rossz dátum"; return@mapNotNull null }
             val workout = buildJsonObject {
                 put("title", s("cim")); put("sport", s("sport"))
                 if (s("cel").isNotEmpty()) put("target", s("cel"))
                 if (s("megjegyzes").isNotEmpty()) put("notes", s("megjegyzes"))
                 s("szakaszok").takeIf { it.isNotEmpty() }?.let { b -> put("blocks", runCatching { Json.parseToJsonElement(b) }.getOrDefault(JsonPrimitive("hibás"))) }
             }
-            val w = ProgramParser.workout(workout) ?: return@mapNotNull null
+            val parsed = WorkoutParser.parse(workout)
+            val w = parsed.workout
+            if (w == null) { errors += "${s("cim")}: ${parsed.errors.first()}"; return@mapNotNull null }
             Planned(programId = null, date = date.toEpochDay(), title = w.title, sport = w.sport, workoutJson = Json.encodeToString(w), extId = s("azonosito"))
         }
+        return rows to errors
     }
 
     private fun key(p: Planned) = "${p.extId}|${p.date}|${p.workoutJson}"

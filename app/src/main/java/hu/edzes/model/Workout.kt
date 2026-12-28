@@ -1,13 +1,10 @@
 package hu.edzes.model
 
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.SerializationException
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import java.time.LocalDate
 
 /** Normalizált blokk. type: sets | timed | interval | segment | repeat */
 @Serializable
@@ -35,44 +32,13 @@ data class Workout(
     val strava: String? = null,   // Strava gyakorlatazonosító (pl. BARBELL_BENCH_PRESS), ha a terv megadja
 )
 
-data class DaySpec(val week: Int, val weekday: Int, val workout: Workout)
-data class ProgramSpec(val name: String, val weeks: Int, val days: List<DaySpec>)
-
-/** A program napjainak dátuma: az 1. hét a megadott hétfővel kezdődik. */
-fun ProgramSpec.dates(startMonday: LocalDate): List<Pair<LocalDate, Workout>> =
-    days.map { startMonday.plusDays((it.week - 1) * 7L + it.weekday - 1) to it.workout }
-
-object ProgramParser {
-    const val FORMAT = "edzes-program/v1"
+/** Egy edzés beolvasása és ellenőrzése a táblázat egy sorából. */
+object WorkoutParser {
     val SPORTS = listOf("run", "bike", "swim", "strength", "hiit", "walk", "football", "other")
-    private val WEEKDAYS = listOf("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")
 
-    class Result(val program: ProgramSpec?, val errors: List<String>)
+    class Result(val workout: Workout?, val errors: List<String>)
 
-    /** A szövegben lévő első JSON objektumot olvassa be (a körülötte lévő szöveget, ``` jeleket eldobja). */
-    fun parse(text: String): Result {
-        val from = text.indexOf('{')
-        val to = text.lastIndexOf('}')
-        if (from < 0 || to < from) return Result(null, listOf("Nem található JSON objektum a szövegben."))
-        val root = try {
-            Json.parseToJsonElement(text.substring(from, to + 1)) as JsonObject
-        } catch (e: SerializationException) {
-            return Result(null, listOf("Hibás JSON: " + e.message.orEmpty().lineSequence().first()))
-        }
-        val v = Validator()
-        val format = v.str(root, "program", "format")
-        if (format != null && format != FORMAT) v.errors += "program.format: \"$FORMAT\" kell, de \"$format\" van"
-        val name = v.str(root, "program", "name")
-        val dayList = root["days"] as? JsonArray
-        if (dayList == null || dayList.isEmpty()) v.errors += "program: hiányzik vagy üres a \"days\" lista"
-        val days = dayList.orEmpty().mapIndexedNotNull { i, d -> v.day(d as? JsonObject, "days[$i]") }
-        if (v.errors.isNotEmpty() || name == null) return Result(null, v.errors)
-        val weeks = maxOf(v.int(root, "program", "weeks", required = false, min = 1) ?: 1, days.maxOf { it.week })
-        return Result(ProgramSpec(name, weeks, days), emptyList())
-    }
-
-    /** Egyetlen edzés beolvasása (a táblázat egy sora); null, ha hibás. */
-    fun workout(o: JsonObject): Workout? = Validator().let { v -> v.workout(o, "workout").takeIf { v.errors.isEmpty() } }
+    fun parse(o: JsonObject): Result = Validator().let { v -> Result(v.workout(o, "edzés").takeIf { v.errors.isEmpty() }, v.errors) }
 
     private class Validator {
         val errors = mutableListOf<String>()
@@ -101,18 +67,6 @@ object ProgramParser {
             val d = num(o, path, key, required, min.toDouble()) ?: return null
             if (d % 1.0 != 0.0) { errors += "$path.$key: egész szám kell"; return null }
             return d.toInt()
-        }
-
-        fun day(o: JsonObject?, path: String): DaySpec? {
-            if (o == null) { errors += "$path: objektum kell"; return null }
-            val week = int(o, path, "week", min = 1)
-            val wd = str(o, path, "weekday")?.uppercase()
-            val weekday = WEEKDAYS.indexOf(wd) + 1
-            if (wd != null && weekday == 0) errors += "$path.weekday: ${WEEKDAYS.joinToString("/")} egyike kell, de \"$wd\" van"
-            val w = o["workout"] as? JsonObject
-            if (w == null) { errors += "$path: hiányzik a \"workout\" objektum"; return null }
-            val workout = workout(w, "$path.workout")
-            return if (week != null && weekday > 0 && workout != null) DaySpec(week, weekday, workout) else null
         }
 
         fun workout(o: JsonObject, path: String): Workout? {
@@ -306,47 +260,3 @@ fun intervalWorkout(
     val title = name.trim().ifEmpty { "$rounds × $work ${if (byDistance) "m" else "mp"} / $restS mp" }
     return Workout(title, sport, blocks = listOfNotNull(easy("Bemelegítés", warmupMin), interval, easy("Levezetés", cooldownMin)))
 }
-
-const val CLAUDE_PROMPT = """Készíts edzésprogramot az alábbi JSON formátumban. Csak a JSON-t add vissza, egyetlen kódblokkban.
-
-{
-  "format": "edzes-program/v1",
-  "name": "Program neve",
-  "weeks": 4,
-  "days": [
-    { "week": 1, "weekday": "MON", "workout": {
-        "title": "Felsőtest A", "sport": "strength", "notes": "opcionális megjegyzés",
-        "blocks": [
-          { "type": "sets", "exercise": "Fekvenyomás", "sets": 4, "reps": 8, "weight_kg": 60, "rest_s": 120 },
-          { "type": "timed", "exercise": "Plank", "duration_s": 60, "sets": 3, "rest_s": 30 },
-          { "type": "interval", "name": "Tabata burpee", "work_s": 20, "rest_s": 10, "rounds": 8 },
-          { "type": "repeat", "times": 3, "rest_s": 90, "blocks": [
-              { "type": "sets", "exercise": "Húzódzkodás", "sets": 1, "reps": "max", "rest_s": 20 },
-              { "type": "sets", "exercise": "Fekvőtámasz", "sets": 1, "reps": 15, "rest_s": 20 },
-              { "type": "timed", "exercise": "Plank", "duration_s": 45 } ] }
-        ] } },
-    { "week": 1, "weekday": "WED", "workout": {
-        "title": "Intervall futás", "sport": "run",
-        "blocks": [
-          { "type": "segment", "name": "Bemelegítés", "duration_s": 600, "target": "Z2" },
-          { "type": "interval", "name": "Gyors", "work_m": 400, "rest_s": 90, "rounds": 6, "target": "Z5" },
-          { "type": "repeat", "times": 5, "blocks": [
-              { "type": "segment", "name": "Gyors", "distance_m": 1000, "target": "Z4, 4:30/km" },
-              { "type": "segment", "name": "Kocogás", "duration_s": 120, "target": "Z1" } ] },
-          { "type": "segment", "name": "Levezetés", "duration_s": 300 }
-        ] } },
-    { "week": 1, "weekday": "SAT", "workout": {
-        "title": "Könnyű futás", "sport": "run", "target": { "duration_min": 40, "hr_zone": 2 } } }
-  ]
-}
-
-Szabályok:
-- sport: run | bike | swim | strength | hiit | walk | football | other
-- weekday: MON | TUE | WED | THU | FRI | SAT | SUN; week: 1-től számozva. Minden hét minden edzését írd ki külön (a progresszióval együtt).
-- Blokktípusok: sets (exercise, sets, reps, opcionális weight_kg és rest_s), timed (exercise, duration_s, opcionális sets és rest_s), interval (name, work_s VAGY work_m, rest_s, rounds, opcionális target), segment (name, és duration_s VAGY distance_m, opcionális target), repeat (times, blocks, opcionális rest_s = pihenő a körök között).
-- Köredzés (A, B, C, majd újra A, B, C): repeat blokk, times = a körök száma, benne minden gyakorlat "sets": 1. A sets blokk "sets" > 1 értéke azt jelenti, hogy az összes sorozat egymás után megy, mielőtt a következő gyakorlat jön.
-- A sets és timed blokkba opcionálisan "strava_exercise" is írható: a Strava gyakorlatazonosítója (pl. BARBELL_BENCH_PRESS, PULL_UP_GENERIC, PLANK_GENERIC), így a Stravában pontos izomtérkép lesz. Ha nem vagy biztos benne, hagyd el, az app a névből kitalálja.
-- A reps lehet szám vagy szöveg (pl. "8-10", "max"). Idő másodpercben, táv méterben, súly kg-ban.
-- Blokkok nélküli kardió edzésnél a target adja a célt: duration_min, distance_km, hr_zone, pace, note.
-
-A kérésem: """

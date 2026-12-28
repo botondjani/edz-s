@@ -83,7 +83,7 @@ fun HistoryScreen() {
         if (stats) item { Column { StatsContent(activities) } }
         else {
             if (activities.isEmpty()) item {
-                Text("Még nincs edzés. Indíts egyet a Ma fülről; az órával mért edzések a Health Connectből, a többi a Stravából érkezik.")
+                Text("Még nincs edzés. Indíts egyet az Edzés fülről; az órával mért edzések a Health Connectből, a többi a Stravából érkezik.")
             }
             activities.groupBy { YearMonth.from(dayOf(it.startMs)) }.forEach { (month, list) ->
                 item(key = month.toString()) {

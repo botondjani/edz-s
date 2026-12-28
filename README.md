@@ -2,11 +2,11 @@
 
 Személyes, offline-first Android edzésapp. Nincs saját szerver: minden adat a telefonon van.
 
-- **Programok Claude-ból**: a „Claude prompt másolása” gombbal kapott prompttal kérj edzéstervet, a JSON választ
-  illeszd be / nyisd meg fájlból / oszd meg a Claude appból az Edzés appnak. Egy lépésben beütemezi az egész ciklust,
-  és bármikor újraindítható.
-- **Naptár**: napokra ütemezett edzések, kész / kihagyva jelölés, áthelyezés.
-- **Edzés indítása** (Ma fül): Futás / Kerékpár / Séta élő idővel, távval, tempóval és pulzussal, GPS-szel rögzítve;
+- **Edzésterv**: az Életem táblázatból érkezik, amit Claude ír és te hagysz jóvá; az eredmény oda megy vissza.
+  Formátum: [`docs/edzesterv.md`](docs/edzesterv.md).
+- **Két fül**: az *Edzés* a mai edzést, a gyorsindítást és a lapozható hetet mutatja (kész / kihagyva jelölés,
+  áthelyezés), az *Előzmények* a megtörtént edzéseket és a statisztikát.
+- **Edzés indítása** (Edzés fül): Futás / Kerékpár / Séta élő idővel, távval, tempóval és pulzussal, GPS-szel rögzítve;
   Súlyzós edzés sorozatnaplóval és pihenő-visszaszámlálóval; Intervall-szerkesztő (bemelegítés, N × munka idő vagy táv
   szerint + pihenő, levezetés), sablonként menthető. Magyar hangbemondás, zárolt képernyő mellett is; kilométerenként
   a km ideje, átlagtempó és pulzus (képernyőn is), intervallnál részidők; kérésre 2,5 percenként pulzusbemondás.
@@ -68,18 +68,8 @@ Az appban mért edzés feltöltésével az app legfeljebb fél órát vár, hogy
 
 ## Elemzés Claude-ban
 
-Előzmények → Statisztika → „Megosztás Claude-dal” (vagy „Másolás”, és beillesztés egy beszélgetésbe). A választ –
-ha új edzésterv – a szokásos módon, JSON-ként lehet visszahozni az appba. Kiegészítésként a claude.ai Strava connectora
+Előzmények → Statisztika → „Megosztás Claude-dal” (vagy „Másolás”, és beillesztés egy beszélgetésbe). Kiegészítésként a claude.ai Strava connectora
 is használható.
-
-## Claude-projekt
-
-A Claude-chat beállítása (projektutasítás, amit bemásolsz): [`docs/claude-edzo-projekt.md`](docs/claude-edzo-projekt.md).
-
-## Program formátum
-
-A teljes leírás és példa a prompt szövegében van: [`Program.kt`](app/src/main/java/hu/edzes/model/Program.kt) (`CLAUDE_PROMPT`).
-Blokktípusok: `sets`, `timed`, `interval` (idő vagy táv alapú), `segment`, `repeat`.
 
 ## Fejlesztés
 

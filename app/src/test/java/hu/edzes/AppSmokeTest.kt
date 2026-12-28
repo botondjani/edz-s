@@ -19,10 +19,9 @@ import hu.edzes.model.intervalWorkout
 import org.junit.Assert.assertTrue
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import hu.edzes.data.DONE
-import hu.edzes.model.ProgramParser
+import hu.edzes.sync.Sheet
 import hu.edzes.player.PlayerService
 import hu.edzes.model.describe
-import hu.edzes.ui.schedule
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -37,22 +36,21 @@ import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
 import java.time.LocalDate
 
-/** Végigmegy a fő folyamaton: import → ütemezés → edzés lejátszása → mentés → előzmények. */
+/** Végigmegy a fő folyamaton: terv → edzés lejátszása → mentés → előzmények. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "hu-w411dp-h891dp-420dpi")
 class AppSmokeTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
-    private val weekday = LocalDate.now().dayOfWeek.name.take(3)
-    private val json = """
-        {"format":"edzes-program/v1","name":"Teszt program","weeks":2,"days":[
-          {"week":1,"weekday":"$weekday","workout":{"title":"Felsőtest A","sport":"strength","blocks":[
+    private fun plan(id: String, date: LocalDate, sport: String, title: String, blocks: String) =
+        """{"azonosito":"$id","datum":"$date","sport":"$sport","cim":"$title","szakaszok":${kotlinx.serialization.json.JsonPrimitive(blocks)}}"""
+    private val answer = """{"terv":[${plan("1", LocalDate.now(), "strength", "Felsőtest A", """[
             {"type":"sets","exercise":"Fekvenyomás","sets":2,"reps":8,"weight_kg":60,"rest_s":90},
-            {"type":"timed","exercise":"Plank","duration_s":30}]}},
-          {"week":2,"weekday":"$weekday","workout":{"title":"Intervall futás","sport":"run","blocks":[
+            {"type":"timed","exercise":"Plank","duration_s":30}]""")},
+        ${plan("2", LocalDate.now().plusWeeks(1), "run", "Intervall futás", """[
             {"type":"repeat","times":3,"blocks":[{"type":"segment","name":"Gyors","distance_m":400,"target":"Z4"},
-                                                 {"type":"segment","name":"Kocogás","duration_s":90}]}]}}]}"""
+                                                 {"type":"segment","name":"Kocogás","duration_s":90}]}]""")}]}"""
 
     private fun shot(name: String) {
         rule.waitForIdle()
@@ -88,11 +86,10 @@ class AppSmokeTest {
             idle(1)
         }
 
-        tab("Ma")
         // Mentett sablonból indítunk (a szerkesztő ablakot a Robolectric nem tudja nyugalmi állapotba hozni).
         Templates.save(app, listOf(intervalWorkout("run", "", 10, 400, true, 90, 6, 5)))
-        tab("Naptár")
-        tab("Ma")
+        tab("Előzmények")
+        tab("Edzés")
         shot("ma-inditas")
         rule.onNodeWithText("6 × 400 m / 90 mp").performScrollTo().performClick()
         val service = Robolectric.buildService(PlayerService::class.java).create().startCommand(0, 0)
@@ -140,7 +137,7 @@ class AppSmokeTest {
         assertTrue(runBlocking { dao.setLogs(run.id) }.all { it.startMs!! < it.endMs!! })
     }
 
-    @Test fun `import, edzes, mentes`() {
+    @Test fun `terv, edzes, mentes`() {
         val app = rule.activity.app
         shadowOf(app).grantPermissions(
             Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.ACCESS_FINE_LOCATION,
@@ -148,33 +145,16 @@ class AppSmokeTest {
         )
         rule.onNodeWithText("Edzés indítása most").assertIsDisplayed()
 
-        // Hibás, majd jó JSON az import képernyőn (ugyanide érkezik a megosztás a Claude appból)
-        tab("Programok")
-        UiState.importText = "{\"name\":\"X\",\"days\":[{\"week\":1}]}"
-        rule.onNodeWithText("• program: hiányzik a \"format\" mező").assertIsDisplayed()
-        shot("import-hiba")
-        UiState.importText = null
-        rule.waitForIdle()
-        UiState.importText = json
-        rule.onNodeWithText("2 hét · 2 edzés").assertIsDisplayed()
-        shot("import")
-        rule.onNodeWithText("Mentés és ütemezés").performScrollTo().performClick()
-        await { runBlocking { app.db.dao().programs().first() }.isNotEmpty() }
-        rule.waitForIdle()
-        shot("utemezes")
-        // A dátumválasztó helyett közvetlenül ütemezünk a mai hétre, hogy legyen mai edzés.
-        UiState.importText = null
-        val program = runBlocking { app.db.dao().programs().first() }.single()
-        runBlocking { schedule(app, program.id, ProgramParser.parse(program.json).program!!, LocalDate.now()) }
-        rule.waitForIdle()
-        shot("programok")
-
-        tab("Ma")
+        // A táblázatból érkező terv: egy mai és egy jövő heti edzés
+        runBlocking { app.db.dao().insertPlanned(Sheet.parsePlan(answer).first) }
         await { rule.onAllNodesWithText("Indítás").fetchSemanticsNodes().size == 1 }
         shot("ma")
-        tab("Naptár")
-        shot("naptar")
-        tab("Ma")
+        rule.onNodeWithContentDescription("Következő hét").performScrollTo().performClick()
+        rule.onNodeWithText("Jövő hét").assertIsDisplayed()
+        rule.onNodeWithText("Intervall futás").performScrollTo().assertIsDisplayed()
+        shot("jovo-het")
+        rule.onNodeWithContentDescription("Előző hét").performScrollTo().performClick()
+        rule.onNodeWithText("Ez a hét").assertIsDisplayed()
 
         // Edzés: 2 sorozat pihenővel, majd időzített plank
         rule.onAllNodesWithText("Indítás")[0].performClick()
@@ -230,7 +210,7 @@ class AppSmokeTest {
         shot("statisztika")
         val report = runBlocking { hu.edzes.ui.buildReport(app, 4) }
         assertTrue(report, "Futás: 6 × 400 m / 90 mp" in report && "- Gyors: 4" in report && "Súlyzós edzés: Felsőtest A" in report)
-        rule.onNodeWithText("Ma").performClick()
+        tab("Edzés")
         shot("ma-kesz")
         rule.onNodeWithContentDescription("Beállítások").performScrollTo().performClick()
         shot("beallitasok")

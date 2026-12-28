@@ -14,6 +14,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -33,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,6 +72,7 @@ import hu.edzes.data.PLANNED
 import hu.edzes.data.Planned
 import hu.edzes.data.Sessions
 import hu.edzes.model.DAY_LETTERS
+import hu.edzes.model.monday
 import hu.edzes.model.weekSummary
 import hu.edzes.player.Player
 import hu.edzes.player.store
@@ -85,6 +89,7 @@ fun TodayScreen() {
     val syncStatus by Sync.status.collectAsState()
     var intervalDialog by remember { mutableStateOf(false) }
     var openActivity by remember { mutableStateOf<Long?>(null) }
+    var week by rememberSaveable { mutableIntStateOf(0) }   // 0 = ez a hét, 1 = jövő hét…
     var templates by remember { mutableStateOf(Templates.load(ctx)) }
 
     Column(
@@ -120,8 +125,6 @@ fun TodayScreen() {
             )
         }
 
-        WeekPanel(planned, activities, today)
-
         Section("Edzés indítása most")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             QuickStart("run", "Futás") { start(Workout(sportName("run"), "run"), null) }
@@ -145,15 +148,18 @@ fun TodayScreen() {
             }
         }
 
-        val todaysActivities = activities.filter { dayOf(it.startMs) == today }
-        if (todaysActivities.isNotEmpty()) {
-            Section("Ma elvégezve")
-            Panel { todaysActivities.forEach { a -> ActivityRow(a) { openActivity = a.id } } }
+        WeekPanel(planned, activities, today, week) { week = it }
+        val monday = today.plusWeeks(week.toLong()).monday()
+        for (i in 0L..6L) {
+            val day = monday.plusDays(i)
+            // A mai terv felül látszik; amihez van mért edzés, annak az eredménye szerepel itt.
+            if (day != today) planned.filter { it.date == day.toEpochDay() && it.activityId == null }.forEach { PlannedCard(it, start, showDate = true) }
+            activities.filter { dayOf(it.startMs) == day }.forEach { a ->
+                Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
+                    Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { ActivityRow(a) { openActivity = a.id } }
+                }
+            }
         }
-
-        val upcoming = planned.filter { it.date > today.toEpochDay() && it.date <= today.toEpochDay() + 7 }
-        if (upcoming.isNotEmpty()) Section("Következő 7 nap")
-        upcoming.forEach { PlannedCard(it, start, showDate = true) }
     }
 
     if (intervalDialog) IntervalDialog(onDismiss = { intervalDialog = false }) { workout, save ->
@@ -165,6 +171,7 @@ fun TodayScreen() {
 
 private val WEEKDAY = DateTimeFormatter.ofPattern("EEEE", HU)
 private val MONTH_DAY = DateTimeFormatter.ofPattern("MMMM d.", HU)
+private val SHORT_DAY = DateTimeFormatter.ofPattern("MMM d.", HU)
 
 /** Figyelmeztetés vagy teendő, ami csak akkor látszik, ha tényleg van. */
 @Composable
@@ -233,19 +240,24 @@ private fun HeroCard(p: Planned, onStart: (Workout, Long?) -> Unit) {
     }
 }
 
-/** A hét egy pillantásra: naponként a sport ikonja (teli = kész), alatta az összesítő. */
+/** Egy hét egy pillantásra, lapozható: naponként a sport ikonja (teli = kész), alatta az összesítő. */
 @Composable
-private fun WeekPanel(planned: List<Planned>, activities: List<Activity>, today: LocalDate) {
-    val week = weekSummary(planned, activities, today)
+private fun WeekPanel(planned: List<Planned>, activities: List<Activity>, today: LocalDate, offset: Int, onOffset: (Int) -> Unit) {
+    val monday = today.plusWeeks(offset.toLong()).monday()
+    val week = weekSummary(planned, activities, monday)
     Panel {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Ez a hét", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            Text(week.progress, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            Column(Modifier.weight(1f)) {
+                Text(when (offset) { 0 -> "Ez a hét"; 1 -> "Jövő hét"; -1 -> "Múlt hét"; else -> "${monday.format(SHORT_DAY)} – ${monday.plusDays(6).format(SHORT_DAY)}" }, style = MaterialTheme.typography.titleMedium)
+                Text(week.progress, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            }
+            IconButton(onClick = { onOffset(offset - 1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Előző hét") }
+            IconButton(onClick = { onOffset(offset + 1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Következő hét") }
         }
         Row(Modifier.padding(vertical = 12.dp)) {
             week.days.forEachIndexed { i, d ->
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    val isToday = i == today.dayOfWeek.value - 1
+                    val isToday = offset == 0 && i == today.dayOfWeek.value - 1
                     Text(DAY_LETTERS[i], style = MaterialTheme.typography.labelMedium, fontWeight = if (isToday) FontWeight.Bold else null,
                         color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
                     Box(Modifier.padding(top = 6.dp).size(36.dp), contentAlignment = Alignment.Center) {
@@ -255,7 +267,7 @@ private fun WeekPanel(planned: List<Planned>, activities: List<Activity>, today:
                 }
             }
         }
-        Text(week.totals, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline)
+        if (offset == 0 || week.days.any { it.done }) Text(week.totals, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline)
     }
 }
 

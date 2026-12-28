@@ -27,11 +27,8 @@ import androidx.lifecycle.lifecycleScope
 import hu.edzes.player.Player
 import hu.edzes.sync.Strava
 import hu.edzes.sync.Sync
-import hu.edzes.ui.CalendarScreen
 import hu.edzes.ui.HistoryScreen
-import hu.edzes.ui.ImportScreen
 import hu.edzes.ui.PlayerScreen
-import hu.edzes.ui.ProgramsScreen
 import hu.edzes.ui.SettingsScreen
 import hu.edzes.ui.TodayScreen
 import hu.edzes.data.PLANNED
@@ -51,8 +48,6 @@ import kotlinx.coroutines.launch
 
 /** Képernyők közötti, Activity-szintű állapot. */
 object UiState {
-    /** Nem null: az import képernyő látszik ezzel a kezdő szöveggel. */
-    var importText by mutableStateOf<String?>(null)
     /** Növeljük, ha a Strava kapcsolat állapota változik. */
     var stravaTick by mutableIntStateOf(0)
     var settings by mutableStateOf(false)
@@ -103,9 +98,6 @@ class MainActivity : ComponentActivity() {
             }
             // Újraindításkor és a legutóbbi appok közül ugyanaz az intent jön vissza: egyszer használjuk fel.
             intent.action == START -> if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) { UiState.startRequest = intent.getStringExtra(START); intent.action = null }
-            intent.action == Intent.ACTION_SEND -> UiState.importText = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
-            intent.action == Intent.ACTION_VIEW && data != null -> UiState.importText =
-                runCatching { contentResolver.openInputStream(data)!!.use { it.reader().readText() } }.getOrDefault("")
         }
     }
 
@@ -118,12 +110,10 @@ class MainActivity : ComponentActivity() {
 fun EdzesApp() = EdzesTheme {
     val player by Player.state.collectAsState()
     val finished by Player.finished.collectAsState()
-    val importText = UiState.importText
     StartRequests()
     when {
         player != null -> PlayerScreen(player!!)
         finished != null -> FeedbackScreen(finished!!) { Player.finished.value = null }
-        importText != null -> ImportScreen(importText)
         UiState.settings -> {
             BackHandler { UiState.settings = false }
             Surface(Modifier.fillMaxSize()) { Box(Modifier.safeDrawingPadding()) { SettingsScreen() } }
@@ -150,7 +140,7 @@ private fun StartRequests() {
 @Composable
 private fun Tabs() {
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = listOf("Ma" to R.drawable.ic_today, "Naptár" to R.drawable.ic_calendar, "Előzmények" to R.drawable.ic_history, "Programok" to R.drawable.ic_programs)
+    val tabs = listOf("Edzés" to R.drawable.ic_today, "Előzmények" to R.drawable.ic_history)
     Scaffold(bottomBar = {
         NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
             tabs.forEachIndexed { i, (label, icon) ->
@@ -162,12 +152,7 @@ private fun Tabs() {
         }
     }) { padding ->
         Box(Modifier.padding(padding)) {
-            when (tab) {
-                0 -> TodayScreen()
-                1 -> CalendarScreen()
-                2 -> HistoryScreen()
-                else -> ProgramsScreen()
-            }
+            if (tab == 0) TodayScreen() else HistoryScreen()
         }
     }
 }

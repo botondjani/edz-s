@@ -2,9 +2,7 @@ package hu.edzes
 
 import hu.edzes.data.Activity
 import hu.edzes.data.SetLog
-import hu.edzes.model.CLAUDE_PROMPT
-import hu.edzes.model.ProgramParser
-import hu.edzes.model.dates
+import hu.edzes.model.WorkoutParser
 import hu.edzes.model.StravaExercises
 import hu.edzes.sync.buildStrengthJson
 import hu.edzes.sync.strengthDescription
@@ -52,49 +50,50 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import java.time.LocalDate
 
 class LogicTest {
-    private val example = ProgramParser.parse(CLAUDE_PROMPT)
+    private fun parse(json: String) = WorkoutParser.parse(Json.parseToJsonElement(json).jsonObject)
 
-    @Test fun `a promptban levo pelda ervenyes program`() {
-        assertEquals(emptyList<String>(), example.errors)
-        val p = example.program!!
-        assertEquals("Program neve", p.name)
-        assertEquals(4, p.weeks)
-        assertEquals(listOf("strength", "run", "run"), p.days.map { it.workout.sport })
-        assertEquals("40 perc · Z2", p.days[2].workout.target)
-        assertEquals("Fekvenyomás — 4 × 8 @ 60 kg, pihenő 2 perc", p.days[0].workout.summary()[0])
-    }
+    private val strengthDay = parse("""{"title": "Felsőtest A", "sport": "strength", "blocks": [
+        {"type": "sets", "exercise": "Fekvenyomás", "sets": 4, "reps": 8, "weight_kg": 60, "rest_s": 120},
+        {"type": "timed", "exercise": "Plank", "duration_s": 60, "sets": 3, "rest_s": 30},
+        {"type": "interval", "name": "Tabata burpee", "work_s": 20, "rest_s": 10, "rounds": 8},
+        {"type": "repeat", "times": 3, "rest_s": 90, "blocks": [
+            {"type": "sets", "exercise": "Húzódzkodás", "sets": 1, "reps": "max", "rest_s": 20},
+            {"type": "sets", "exercise": "Fekvőtámasz", "sets": 1, "reps": 15, "rest_s": 20},
+            {"type": "timed", "exercise": "Plank", "duration_s": 45}]}]}""").workout!!
 
-    @Test fun `kodblokkba es szovegbe agyazott JSON is beolvashato`() {
-        val text = "Íme a terv:\n```json\n{\"format\":\"edzes-program/v1\",\"name\":\"A\",\"days\":[{\"week\":2,\"weekday\":\"sun\"," +
-            "\"workout\":{\"title\":\"T\",\"sport\":\"swim\"}}]}\n```\nJó edzést!"
-        val p = ProgramParser.parse(text).program!!
-        assertEquals(2, p.weeks)
-        assertEquals(7, p.days[0].weekday)
+    private val runDay = parse("""{"title": "Intervall futás", "sport": "run", "blocks": [
+        {"type": "segment", "name": "Bemelegítés", "duration_s": 600, "target": "Z2"},
+        {"type": "interval", "name": "Gyors", "work_m": 400, "rest_s": 90, "rounds": 6, "target": "Z5"},
+        {"type": "repeat", "times": 5, "blocks": [
+            {"type": "segment", "name": "Gyors", "distance_m": 1000, "target": "Z4, 4:30/km"},
+            {"type": "segment", "name": "Kocogás", "duration_s": 120, "target": "Z1"}]},
+        {"type": "segment", "name": "Levezetés", "duration_s": 300}]}""").workout!!
+
+    @Test fun `edzes beolvasasa es osszefoglaloja`() {
+        assertEquals("Fekvenyomás — 4 × 8 @ 60 kg, pihenő 2 perc", strengthDay.summary()[0])
+        assertEquals("40 perc · Z2", parse("""{"title":"T","sport":"run","target":{"duration_min":40,"hr_zone":2}}""").workout!!.target)
     }
 
     @Test fun `a hibak helye es oka kiderul`() {
-        val errors = ProgramParser.parse(
-            """{"format":"x","name":"A","days":[
-               {"week":0,"weekday":"MON","workout":{"title":"T","sport":"golf","blocks":[
+        val errors = parse(
+            """{"title":"T","sport":"golf","blocks":[
                  {"type":"sets","exercise":"Guggolás","sets":"3"},
                  {"type":"segment","name":"S","duration_s":60,"distance_m":100},
-                 {"type":"repeat","times":2,"blocks":[{"type":"jump"}]}]}},
-               {"week":1,"weekday":"HOLNAP"}]}"""
+                 {"type":"repeat","times":2,"blocks":[{"type":"jump"}]}]}"""
         ).errors.joinToString("\n")
         for (expected in listOf(
-            "program.format", "days[0].week", "days[0].workout.sport", "days[0].workout.blocks[0].sets",
-            "days[0].workout.blocks[0]: hiányzik a \"reps\"", "days[0].workout.blocks[1]: a \"duration_s\" és a \"distance_m\"",
-            "days[0].workout.blocks[2].blocks[0].type", "days[1].weekday", "days[1]: hiányzik a \"workout\"",
+            "edzés.sport", "edzés.blocks[0].sets", "edzés.blocks[0]: hiányzik a \"reps\"",
+            "edzés.blocks[1]: a \"duration_s\" és a \"distance_m\"", "edzés.blocks[2].blocks[0].type",
         )) assertTrue("hiányzik: $expected\n$errors", expected in errors)
-        assertEquals(listOf("Nem található JSON objektum a szövegben."), ProgramParser.parse("szia").errors)
-        assertTrue(ProgramParser.parse("{ez nem json}").errors.single().startsWith("Hibás JSON"))
     }
 
     @Test fun `a blokkok lepesekre bomlanak`() {
-        val strength = example.program!!.days[0].workout.steps()
+        val strength = strengthDay.steps()
         // 4 sorozat + 4 pihenő, 3 plank + 3 pihenő, 8 tabata kör + 8 pihenő, 3 húzódzkodás + 2 pihenő (a záró pihenő elmarad)
         // 4 sorozat + 4 pihenő, 3 plank + 3 pihenő, 8 tabata kör + 8 pihenő, 3 kör × (3 gyakorlat + 2 pihenő) + 2 körpihenő
         assertEquals(8 + 6 + 16 + 3 * 5 + 2, strength.size)
@@ -113,22 +112,17 @@ class LogicTest {
         assertEquals("3/3. kör", strength.last().info)
         assertEquals("Plank", strength.last().title)
 
-        val run = example.program!!.days[1].workout.steps()
+        val run = runDay.steps()
         assertEquals(1 + 6 * 2 + 5 * 2 + 1, run.size)
         assertEquals(400, run[1].distanceM)
         assertEquals("1/6. kör · Z5", run[1].info)
         assertTrue(run[2].rest && run[2].durationS == 90)
         assertEquals("1/5. kör · Z4, 4:30/km", run[13].info)
-        assertEquals("Gyors — 6 × 400 m / pihenő 1 perc 30 mp · Z5", example.program!!.days[1].workout.summary()[1])
-    }
-
-    @Test fun `a program a kezdo hetfotol utemezodik`() {
-        val dates = example.program!!.dates(LocalDate.of(2026, 11, 16)).map { it.first.toString() }
-        assertEquals(listOf("2026-11-16", "2026-11-18", "2026-11-21"), dates)
+        assertEquals("Gyors — 6 × 400 m / pihenő 1 perc 30 mp · Z5", runDay.summary()[1])
     }
 
     @Test fun `a lejatszo ido, tav es kezi leptetes alapjan halad`() {
-        val steps = example.program!!.days[1].workout.steps().take(3)   // 600 mp, 400 m, 90 mp pihenő
+        val steps = runDay.steps().take(3)   // 600 mp, 400 m, 90 mp pihenő
         val e = Engine(steps)
         assertNull(Engine(steps).remainingMs())   // van táv alapú lépés: nem tudható előre
         assertEquals(emptyList<Event>(), e.tick(596_000))
@@ -161,7 +155,7 @@ class LogicTest {
     }
 
     @Test fun `kezi sorozat a Tovabb gombbal teljesul`() {
-        val steps = example.program!!.days[0].workout.steps()
+        val steps = strengthDay.steps()
         val e = Engine(steps)
         assertEquals(emptyList<Event>(), e.tick(30_000))
         assertEquals(listOf(Event.Done(steps[0], true, 30_000), Event.Started(steps[1])), e.next())
@@ -221,7 +215,7 @@ class LogicTest {
     }
 
     @Test fun `Eletem tabla - terv beolvasasa es valtozasok`() {
-        val rows = Sheet.parsePlan(
+        val (rows, errors) = Sheet.parsePlan(
             """{"terv":[
               {"azonosito":"a1","datum":"2027-01-03","sport":"run","cim":"Hosszú futás","cel":"8 km · 6:45–7:00/km","megjegyzes":"könnyű","szakaszok":""},
               {"azonosito":"a2","datum":"2027-01-05","sport":"run","cim":"Résztáv","cel":"","megjegyzes":"","szakaszok":"[{\"type\":\"segment\",\"name\":\"Gyors\",\"distance_m\":1000,\"target\":\"Z4\"}]"},
@@ -229,6 +223,8 @@ class LogicTest {
               {"azonosito":"a4","datum":"2027-01-06","sport":"golf","cim":"X"}]}"""
         )
         assertEquals(listOf("a1", "a2"), rows.map { it.extId })
+        assertEquals(2, errors.size)   // a hibás sor nem tűnik el szó nélkül
+        assertTrue(errors.toString(), "X: rossz dátum" == errors[0] && "golf" in errors[1])
         assertEquals(405..420, targetPace(kotlinx.serialization.json.Json.decodeFromString<Workout>(rows[0].workoutJson).target))
         assertEquals("hibás kulcs", runCatching { Sheet.parsePlan("""{"hiba":"hibás kulcs"}""") }.exceptionOrNull()?.message)
 
@@ -302,13 +298,10 @@ class LogicTest {
     }
 
     @Test fun `intervall blokk tavval is megadhato, de csak egyfelekeppen`() {
-        fun parse(work: String) = ProgramParser.parse(
-            """{"format":"edzes-program/v1","name":"A","days":[{"week":1,"weekday":"MON","workout":{"title":"T","sport":"run",
-               "blocks":[{"type":"interval",$work"rest_s":60,"rounds":4}]}}]}"""
-        )
-        assertEquals(400, parse("\"work_m\":400,").program!!.days[0].workout.blocks[0].distanceM)
-        assertTrue("\"work_s\" és a \"work_m\"" in parse("").errors.single())
-        assertTrue("\"work_s\" és a \"work_m\"" in parse("\"work_m\":400,\"work_s\":60,").errors.single())
+        fun interval(work: String) = parse("""{"title":"T","sport":"run","blocks":[{"type":"interval",$work"rest_s":60,"rounds":4}]}""")
+        assertEquals(400, interval("\"work_m\":400,").workout!!.blocks[0].distanceM)
+        assertTrue("\"work_s\" és a \"work_m\"" in interval("").errors.single())
+        assertTrue("\"work_s\" és a \"work_m\"" in interval("\"work_m\":400,\"work_s\":60,").errors.single())
     }
 
     @Test fun `intervall-szerkeszto edzese`() {
@@ -462,13 +455,10 @@ class LogicTest {
         assertTrue(cases.values.all { it in StravaExercises.ALL })
         assertEquals("ARNOLD_PRESS", StravaExercises.of("Vállnyomás", "arnold_press"))
         assertEquals("OVERHEAD_BARBELL_PRESS", StravaExercises.of("Vállnyomás", "NINCS_ILYEN"))
-        // a tervben megadott azonosítót ellenőrzi az import
-        fun parse(id: String) = ProgramParser.parse(
-            """{"format":"edzes-program/v1","name":"A","days":[{"week":1,"weekday":"MON","workout":{"title":"T","sport":"strength",
-               "blocks":[{"type":"sets","exercise":"Guggolás","sets":3,"reps":5,"strava_exercise":"$id"}]}}]}"""
-        )
-        assertEquals("BARBELL_FRONT_SQUAT", parse("barbell_front_squat").program!!.days[0].workout.blocks[0].strava)
-        assertTrue("ismeretlen Strava gyakorlat" in parse("BACK_SQUATZ").errors.single())
+        // a tervben megadott azonosítót ellenőrzi a beolvasás
+        fun squat(id: String) = parse("""{"title":"T","sport":"strength","blocks":[{"type":"sets","exercise":"Guggolás","sets":3,"reps":5,"strava_exercise":"$id"}]}""")
+        assertEquals("BARBELL_FRONT_SQUAT", squat("barbell_front_squat").workout!!.blocks[0].strava)
+        assertTrue("ismeretlen Strava gyakorlat" in squat("BACK_SQUATZ").errors.single())
     }
 
     @Test fun `Strava erőedzés JSON`() {
