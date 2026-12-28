@@ -59,11 +59,11 @@ class WidgetTest {
 
     private fun all(suffix: String) {
         val v = render("widget-mai-$suffix", Widgets.today(ctx, planned, listOf(run), today), 350, 84)
-        assertEquals(listOf("Mai edzés", "Résztávos futás", "6 × 400 m · Z4"), listOf(R.id.label, R.id.title, R.id.sub).map(v::text))
+        assertEquals(listOf("Mai edzés", "Résztávos futás", "6 × 400 m · Z4"), listOf(R.id.label, R.id.title, R.id.sub).map { v.text(it) })
         assertEquals(View.VISIBLE, v.findViewById<View>(R.id.start).visibility)
         // Tegnapi nézőpontból: kész, az eredménnyel, indítógomb nélkül.
         val done = render("widget-kesz-$suffix", Widgets.today(ctx, planned, listOf(run), today.minusDays(1)), 350, 84)
-        assertEquals(listOf("Mára kész", "8,05 km · 54:30"), listOf(R.id.label, R.id.sub).map(done::text))
+        assertEquals(listOf("Mára kész", "8,05 km · 54:30"), listOf(R.id.label, R.id.sub).map { done.text(it) })
         assertEquals(View.GONE, done.findViewById<View>(R.id.start).visibility)
         // Pihenőnap: a következő edzés látszik.
         val next = render("widget-kovetkezo-$suffix", Widgets.today(ctx, planned, listOf(run), today.plusDays(2)), 350, 84)
