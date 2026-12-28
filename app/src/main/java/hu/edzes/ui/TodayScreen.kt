@@ -218,15 +218,6 @@ private fun HeroCard(p: Planned, onStart: (Workout, Long?) -> Unit) {
     val workout = remember(p.workoutJson) { p.workout() }
     val color = sportColor(p.sport)
     var entering by remember { mutableStateOf(false) }
-    if (entering) ManualDialog(p.title, p.sport, measuredS = null, onDismiss = { entering = false }) { seconds, meters, from ->
-        entering = false
-        val startMs = LocalDate.now().atTime(from!!).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        scope.launch {
-            val id = ctx.dao.insert(Activity(source = "app", sport = p.sport, title = p.title, startMs = startMs, durationS = seconds, distanceM = meters))
-            ctx.dao.update(p.copy(status = DONE, activityId = id))
-            Player.finished.value = id
-        }
-    }
     Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = color.copy(alpha = 0.16f).compositeOver(MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.padding(20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -240,7 +231,15 @@ private fun HeroCard(p: Planned, onStart: (Workout, Long?) -> Unit) {
             WorkoutShape(workout, Modifier.padding(top = 16.dp))
             workout.summary().forEach { Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyLarge) }
             workout.notes?.let { Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            if (p.status == PLANNED) {
+            if (entering) ManualEntry(p.sport, measuredS = null, Modifier.padding(top = 16.dp), onDismiss = { entering = false }) { seconds, meters, from ->
+                entering = false
+                val startMs = LocalDate.now().atTime(from!!).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                scope.launch {
+                    val id = ctx.dao.insert(Activity(source = "app", sport = p.sport, title = p.title, startMs = startMs, durationS = seconds, distanceM = meters))
+                    ctx.dao.update(p.copy(status = DONE, activityId = id))
+                    Player.finished.value = id
+                }
+            } else if (p.status == PLANNED) {
                 val colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = MaterialTheme.colorScheme.surfaceContainerLowest)
                 Button({ onStart(workout, p.id) }, Modifier.padding(top = 16.dp).fillMaxWidth().height(56.dp), colors = colors) {
                     Glyph(R.drawable.ic_play, null, tint = MaterialTheme.colorScheme.surfaceContainerLowest)

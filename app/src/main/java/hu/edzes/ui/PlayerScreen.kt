@@ -176,8 +176,11 @@ fun PlayerScreen(state: PlayerState) {
     }
 
     if (adding) AddExerciseDialog { adding = false }
-    if (finishing && indoor) ManualDialog("Edzés befejezése", state.workout.sport, (state.totalMs / 1000).toInt(), onDismiss = { finishing = false }, onDiscard = { Player.finish(save = false) }) { s, m, _ ->
-        Player.finish(save = true, s, m)
+    if (finishing && indoor) Surface(Modifier.fillMaxSize()) {
+        Column(Modifier.safeDrawingPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("Edzés befejezése", style = MaterialTheme.typography.headlineMedium)
+            ManualEntry(state.workout.sport, (state.totalMs / 1000).toInt(), onDismiss = { finishing = false }, onDiscard = { Player.finish(save = false) }) { s, m, _ -> Player.finish(save = true, s, m) }
+        }
     } else if (finishing) AlertDialog(
         onDismissRequest = { finishing = false },
         title = { Text("Edzés befejezése") },
@@ -197,7 +200,7 @@ fun PlayerScreen(state: PlayerState) {
  * ekkor a kezdés is kell, hogy az óra adataival ugyanaz az edzés legyen.
  */
 @Composable
-fun ManualDialog(title: String, sport: String, measuredS: Int?, onDismiss: () -> Unit, onDiscard: (() -> Unit)? = null, onSave: (Int, Double?, LocalTime?) -> Unit) {
+fun ManualEntry(sport: String, measuredS: Int?, modifier: Modifier = Modifier, onDismiss: () -> Unit, onDiscard: (() -> Unit)? = null, onSave: (Int, Double?, LocalTime?) -> Unit) {
     val before = remember { measuredS?.let { ((it + 30) / 60).toString() }.orEmpty() }
     var minutes by remember { mutableStateOf(before) }
     var distance by remember { mutableStateOf("") }
@@ -208,26 +211,19 @@ fun ManualDialog(title: String, sport: String, measuredS: Int?, onDismiss: () ->
     val meters = distance.toKg()?.takeIf { it > 0 }?.let { if (swim) it else it * 1000 }
     val from = runCatching { LocalTime.parse(start.trim().replace('.', ':').padStart(5, '0')) }.getOrNull()
         ?.takeIf { seconds != null && LocalTime.now().toSecondOfDay() - it.toSecondOfDay() >= seconds }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (measuredS == null) OutlinedTextField(start, { start = it }, label = { Text("Kezdés (pl. 18:30)") }, singleLine = true)
-                NumberField("Idő (perc)", minutes, decimal = true) { minutes = it }
-                NumberField(if (swim) "Táv (méter)" else "Táv (km, nem kötelező)", distance, decimal = !swim) { distance = it }
-            }
-        },
-        confirmButton = {
-            TextButton(enabled = seconds != null && (distance.isBlank() || meters != null) && (measuredS != null || from != null), onClick = { onSave(seconds!!, meters, from) }) { Text("Mentés") }
-        },
-        dismissButton = {
-            Row {
-                onDiscard?.let { TextButton(onClick = it) { Text("Elvetés") } }
-                TextButton(onClick = onDismiss) { Text(if (measuredS != null) "Folytatom" else "Mégse") }
-            }
-        },
-    )
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (measuredS == null) OutlinedTextField(start, { start = it }, Modifier.fillMaxWidth(), label = { Text("Kezdés (pl. 18:30)") }, singleLine = true)
+        NumberField("Idő (perc)", minutes, Modifier.fillMaxWidth(), decimal = true) { minutes = it }
+        NumberField(if (swim) "Táv (méter)" else "Táv (km, nem kötelező)", distance, Modifier.fillMaxWidth(), decimal = !swim) { distance = it }
+        Button(
+            onClick = { onSave(seconds!!, meters, from) }, Modifier.fillMaxWidth().height(56.dp),
+            enabled = seconds != null && (distance.isBlank() || meters != null) && (measuredS != null || from != null),
+        ) { Text("Mentés", style = MaterialTheme.typography.titleMedium) }
+        Row {
+            TextButton(onClick = onDismiss) { Text(if (measuredS != null) "Folytatom" else "Mégse") }
+            onDiscard?.let { TextButton(onClick = it) { Text("Elvetés") } }
+        }
+    }
 }
 
 /** A cél és hogy épp hol tartasz hozzá képest: ugyanaz, amit a hang mond, de azonnal. */
