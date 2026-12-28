@@ -85,7 +85,7 @@ fun StatsContent(activities: List<Activity>) {
     }
     val form = formSeries(daily.toList()).takeLast(WEEKS * 7)
     val fitnessColor = MaterialTheme.colorScheme.primary
-    val fatigueColor = MaterialTheme.colorScheme.error
+    val fatigueColor = sportColor("bike")
     LineChart(listOf(fitnessColor to form.map { it.fitness.toFloat() }, fatigueColor to form.map { it.fatigue.toFloat() }))
     Legend(listOf(fitnessColor to "Edzettség (6 hetes átlag)", fatigueColor to "Fáradtság (1 hetes)"))
     val now = form.last()

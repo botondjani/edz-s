@@ -26,7 +26,7 @@ fun lapWindows(startMs: Long, points: List<TrackPoint>, segments: List<Pair<Long
     val endMs = points.last().timeMs
     val out = mutableListOf(startMs)
     for (cut in segments.flatMap { listOf(it.first, it.second) }.sorted())
-        if (points.any { it.timeMs in out.last() until cut } && points.any { it.timeMs >= cut }) out += cut
+        if (points.any { it.timeMs in out.last() until cut } && points.any { it.timeMs > cut }) out += cut
     return out.zip(out.drop(1) + (endMs + 1))
 }
 

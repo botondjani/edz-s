@@ -105,7 +105,7 @@ object Widgets {
             cell.setTextViewText(R.id.label, DAY_LETTERS[i])
             if (i == today.dayOfWeek.value - 1) cell.setTextColor(R.id.label, ctx.getColor(R.color.sport_run))
             if (d.sport != null) badge(ctx, cell, d.sport, d.done)
-            else { cell.setViewVisibility(R.id.icon, View.INVISIBLE); cell.setInt(R.id.icon_bg, "setImageAlpha", 30) }
+            else { cell.setViewVisibility(R.id.icon, View.INVISIBLE); tint(ctx, cell, R.id.icon_bg, R.color.widget_muted); cell.setInt(R.id.icon_bg, "setImageAlpha", 30) }
             v.addView(R.id.days, cell)
         }
         return v
