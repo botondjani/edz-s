@@ -288,7 +288,7 @@ class AppSmokeTest {
         rule.onNodeWithText("Ez a hét").assertIsDisplayed()
 
         // Edzés: 2 sorozat pihenővel, majd időzített plank
-        rule.onAllNodesWithText("Indítás")[0].performClick()
+        rule.onAllNodesWithText("Indítás")[0].performScrollTo().performClick()
         val service = Robolectric.buildService(PlayerService::class.java).create().startCommand(0, 0)
         rule.waitForIdle()
         rule.onNodeWithText("1/2. sorozat · 8 ism. × 60 kg").assertIsDisplayed()

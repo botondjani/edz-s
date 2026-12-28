@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.PermissionController
 import hu.edzes.data.DONE
@@ -49,6 +50,7 @@ import hu.edzes.data.Templates
 import hu.edzes.model.intervalWorkout
 import hu.edzes.model.Workout
 import hu.edzes.model.sportName
+import hu.edzes.model.steps
 import hu.edzes.model.summary
 import hu.edzes.sync.Hc
 import hu.edzes.sync.Sync
@@ -149,7 +151,9 @@ fun TodayScreen() {
                     SportBadge(t.sport)
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                         Text(t.title, style = MaterialTheme.typography.titleMedium)
-                        Text(t.summary().joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                        // Erősítésnél a gyakorlatok neve elég, a teljes leírás túl hosszú lenne ide.
+                        val exercises = t.steps().mapNotNull { it.exercise }.distinct()
+                        Text(exercises.ifEmpty { null }?.joinToString(", ") ?: t.summary().joinToString(" · "), maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
                     }
                     IconButton(onClick = { templates = templates - t; Templates.save(ctx, templates) }) { Icon(Icons.Default.Close, "Törlés") }
                 }
