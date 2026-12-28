@@ -1,6 +1,7 @@
 package hu.edzes.model
 
 import hu.edzes.data.Activity
+import hu.edzes.data.Feedback
 import hu.edzes.data.Planned
 import hu.edzes.data.SetLog
 import java.time.DayOfWeek
@@ -9,14 +10,27 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.min
 
-/** Pulzuszóna a max pulzus százalékában: Z1 50–60%, Z2 60–70%, Z3 70–80%, Z4 80–90%, Z5 90% fölött; 0 = Z1 alatt. */
-fun zoneOf(bpm: Int, maxHr: Int): Int = when (bpm * 100 / maxHr) {
-    in 0..49 -> 0; in 50..59 -> 1; in 60..69 -> 2; in 70..79 -> 3; in 80..89 -> 4; else -> 5
-}
+/** A zónák alsó határa a max pulzus ezrelékében (Z1..Z5). 200-as max pulzusnál: 100, 125, 146, 166, 184. */
+private val ZONE_FROM = listOf(500, 625, 730, 830, 920)
+
+/** A zóna alsó határa bpm-ben. */
+fun zoneFrom(zone: Int, maxHr: Int): Int = (ZONE_FROM[zone - 1] * maxHr + 999) / 1000
+
+/** Pulzuszóna a max pulzushoz mérve; 0 = Z1 alatt. */
+fun zoneOf(bpm: Int, maxHr: Int): Int = (5 downTo 1).firstOrNull { bpm >= zoneFrom(it, maxHr) } ?: 0
 
 /** Célzóna a szövegből ("Z4, 4:30/km" -> 4). */
 fun targetZone(text: String?): Int? =
     text?.let { Regex("\\bZ([1-5])\\b", RegexOption.IGNORE_CASE).find(it) }?.groupValues?.get(1)?.toInt()
+
+/** Céltempó (mp/km) a szövegből: "6:45–7:00/km" -> 405..420, "4:30/km" -> 270..270. */
+fun targetPace(text: String?): IntRange? {
+    val m = text?.let { Regex("(\\d{1,2}):(\\d\\d)(?:\\s*[–-]\\s*(\\d{1,2}):(\\d\\d))?\\s*(?:/|perc/)\\s*km").find(it) } ?: return null
+    fun s(i: Int) = m.groupValues[i].toIntOrNull()?.let { it * 60 + m.groupValues[i + 1].toInt() }
+    val a = s(1)!!
+    val b = s(3) ?: a
+    return minOf(a, b)..maxOf(a, b)
+}
 
 /**
  * Pulzus-hisztogram 5-ös bpm sávokban: "140:320,145:95" = 320 mp 140–144 között.
@@ -68,9 +82,9 @@ fun formSeries(dailyLoad: List<Double>): List<Form> {
 }
 
 /** Kilométerenkénti (kerékpárnál 5 km-enkénti) részidők a megtett táv és az eltelt edzésidő alapján. */
-class Splits(val splitM: Int) {
-    val times = mutableListOf<Int>()   // másodperc szakaszonként
-    private var lastMs = 0L
+class Splits(val splitM: Int, done: List<Int> = emptyList(), lastMs: Long = 0L) {
+    val times = done.toMutableList()   // másodperc szakaszonként
+    var lastMs = lastMs; private set
 
     /** Az új részidő másodpercben, ha most lépte át a következő szakaszhatárt. */
     fun update(totalDistM: Double, totalMs: Long): Int? {
@@ -86,17 +100,40 @@ class Splits(val splitM: Int) {
         (totalDistM - times.size * splitM.toDouble()).takeIf { it >= 100 }?.let { it to ((totalMs - lastMs) / 1000).toInt() }
 }
 
-/** Szól, ha a pulzus tartósan a célzónán kívül van. A lépés első 45 mp-ében türelmes (a pulzus késve követ). */
-class ZoneCoach {
-    private var outSince: Long? = null
+/** Eltérés a céltól: a pulzuscél az erősebb, a tempó akkor vezet, ha nincs pulzuscél vagy épp nincs élő pulzus. */
+enum class Drift(val text: String, val afterMs: Long) {
+    HR_HIGH("Magas a pulzus, lassíts", 15_000), HR_LOW("Alacsony a pulzus, gyorsíts", 15_000),
+    TOO_FAST("Túl gyors, lassíts egy kicsit", 20_000), TOO_SLOW("Lassú, gyorsíts egy kicsit", 20_000),
+}
+
+const val PACE_TOLERANCE_S = 10
+
+fun drift(zone: Int?, targetZone: Int?, pace: Int?, targetPace: IntRange?): Drift? = when {
+    targetZone != null && zone != null -> when {
+        zone > targetZone -> Drift.HR_HIGH
+        // Könnyű (Z1–Z2) edzésen az alacsony pulzus nem hiba: ott nem hajszolunk senkit.
+        zone < targetZone && targetZone > 2 -> Drift.HR_LOW
+        else -> null
+    }
+    targetPace != null && pace != null -> when {
+        pace < targetPace.first - PACE_TOLERANCE_S -> Drift.TOO_FAST
+        pace > targetPace.last + PACE_TOLERANCE_S -> Drift.TOO_SLOW
+        else -> null
+    }
+    else -> null
+}
+
+/** Csak tartós eltérésnél szól. A lépés első 45 mp-ében türelmes (a pulzus és a GPS-tempó késve követ). */
+class Coach {
+    private var since: Pair<Drift, Long>? = null
     private var lastAlert = -60_000L
 
-    fun check(nowMs: Long, stepMs: Long, zone: Int, target: Int?): String? {
-        if (target == null || zone == target || stepMs < 45_000) { outSince = null; return null }
-        val since = outSince ?: nowMs.also { outSince = it }
-        if (nowMs - since < 15_000 || nowMs - lastAlert < 45_000) return null
+    fun check(nowMs: Long, stepMs: Long, drift: Drift?): String? {
+        if (drift == null || stepMs < 45_000) { since = null; return null }
+        val from = since?.takeIf { it.first == drift }?.second ?: nowMs.also { since = drift to it }
+        if (nowMs - from < drift.afterMs || nowMs - lastAlert < 45_000) return null
         lastAlert = nowMs
-        return if (zone > target) "Pulzus magas, lassíts" else "Pulzus alacsony, gyorsíts"
+        return drift.text
     }
 }
 
@@ -145,11 +182,12 @@ fun describe(logs: List<SetLog>): String = logs.groupBy { it.exercise }.entries.
 /** Elemzésre kész edzésnapló Markdownban (Claude-nak megosztáshoz): heti összesítő, edzések részletesen, terv. */
 fun trainingReport(
     activities: List<Activity>, logs: Map<Long, List<SetLog>>, planned: List<Planned>, maxHr: Int?, today: LocalDate, weeks: Int,
+    feedback: Map<Long, Feedback> = emptyMap(),
 ): String {
     val from = today.monday().minusWeeks(weeks - 1L)
     val acts = activities.filter { !it.hidden && dayOfMs(it.startMs) >= from }.sortedBy { it.startMs }
     val sb = StringBuilder("# Edzésnapló — utolsó $weeks hét ($from – $today)\n\n")
-    sb.append("Max pulzus: ${maxHr ?: "nincs megadva"}. Zónák a max pulzus %-ában: Z1 50–60, Z2 60–70, Z3 70–80, Z4 80–90, Z5 90+.\n")
+    sb.append("Max pulzus: ${maxHr ?: "nincs megadva"}. Zónák alsó határa: ${maxHr?.let { m -> (1..5).joinToString(", ") { "Z$it ${zoneFrom(it, m)}" } } ?: "–"}.\n")
     sb.append("Terhelés = zónákban töltött percek zónaszámmal súlyozva.\n\n## Heti összesítő\n\n")
     sb.append("| Hét kezdete | Edzés | Idő | Futás | Kerékpár | Terhelés | Terv teljesítve |\n|---|---|---|---|---|---|---|\n")
     for (w in 0 until weeks) {
@@ -175,6 +213,7 @@ fun trainingReport(
         maxHr?.let { zoneSeconds(a.hrHist, it) }?.let { z ->
             sb.append("- zónaidők: " + (1..5).filter { z[it] >= 30 }.joinToString(", ") { "Z$it ${clock(z[it])}" } + "\n")
         }
+        feedback[a.id]?.let { sb.append("- nehézség ${it.difficulty}/5" + (it.note?.let { n -> ": $n" } ?: "") + "\n") }
         logs[a.id]?.takeIf { it.isNotEmpty() }?.let { sb.append(describe(it).lines().joinToString("\n") { l -> "- $l" } + "\n") }
     }
     val upcoming = planned.filter { it.date >= today.toEpochDay() && it.status == "PLANNED" }.sortedBy { it.date }.take(30)
@@ -191,4 +230,31 @@ fun trainingReport(
         missed.forEach { sb.append("- ${LocalDate.ofEpochDay(it.date)} — ${sportName(it.sport)}: ${it.title}\n") }
     }
     return sb.toString()
+}
+
+val DAY_LETTERS = listOf("H", "K", "Sze", "Cs", "P", "Szo", "V")
+
+class DayMark(val sport: String?, val done: Boolean)
+
+/** A hét összesítője a főképernyőhöz és a widgethez. */
+class WeekSummary(val days: List<DayMark>, val progress: String, val totals: String)
+
+fun weekSummary(planned: List<Planned>, activities: List<Activity>, today: LocalDate): WeekSummary {
+    val monday = today.monday()
+    val plans = planned.filter { it.status != "SKIPPED" && LocalDate.ofEpochDay(it.date).monday() == monday }
+    val acts = activities.filter { !it.hidden && dayOfMs(it.startMs).monday() == monday }.sortedBy { it.startMs }
+    val days = (0L..6L).map { i ->
+        val day = monday.plusDays(i)
+        val open = plans.firstOrNull { it.date == day.toEpochDay() && it.status != "DONE" }
+        val done = acts.lastOrNull { dayOfMs(it.startMs) == day }?.sport ?: plans.firstOrNull { it.date == day.toEpochDay() && it.status == "DONE" }?.sport
+        if (done != null) DayMark(done, true) else DayMark(open?.sport, false)
+    }
+    val minutes = acts.sumOf { it.durationS } / 60
+    val run = acts.filter { it.sport == "run" }.sumOf { it.distanceM ?: 0.0 }
+    val time = if (minutes >= 60) "${minutes / 60} ó ${minutes % 60} p" else "$minutes p"
+    return WeekSummary(
+        days,
+        if (plans.isEmpty()) "${acts.size} edzés" else "${plans.count { it.status == "DONE" }}/${plans.size} kész",
+        if (acts.isEmpty()) "Ezen a héten még nem edzettél" else listOfNotNull(time, "futás ${km(run)}".takeIf { run > 0 }).joinToString(" · "),
+    )
 }

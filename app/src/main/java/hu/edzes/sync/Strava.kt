@@ -27,6 +27,7 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 
@@ -140,7 +141,7 @@ class Strava(ctx: Context) {
         putLong("strava_expires", o.long("expires_at") ?: 0)
     }
 
-    private suspend fun authed(path: String) = Request.Builder().url(API + path).header("Authorization", "Bearer ${token()}")
+    private suspend fun authed(path: String) = Request.Builder().url(api() + path).header("Authorization", "Bearer ${token()}")
     private suspend fun get(path: String) = authed(path).build()
     private suspend fun post(path: String, body: RequestBody) = authed(path).post(body).build()
 
@@ -154,7 +155,10 @@ class Strava(ctx: Context) {
 
     companion object {
         const val REDIRECT = "edzes://localhost/strava"
-        private const val API = "https://www.strava.com/api/v3/"
+
+        /** A régi cím 2027. június 1-jén megszűnik, az új január 4-től él; a kettő között váltunk. */
+        fun api(today: LocalDate = LocalDate.now()) =
+            if (today < LocalDate.of(2027, 5, 1)) "https://www.strava.com/api/v3/" else "https://api-v3.strava.com/"
 
         fun duplicateId(error: String): Long? =
             if ("duplicate" in error) Regex("activities/(\\d+)").find(error)?.groupValues?.get(1)?.toLong() else null

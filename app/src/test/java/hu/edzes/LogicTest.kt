@@ -15,7 +15,15 @@ import hu.edzes.model.Workout
 import hu.edzes.model.asCircuit
 import hu.edzes.model.canCircuit
 import hu.edzes.data.Planned
-import hu.edzes.model.ZoneCoach
+import hu.edzes.model.Coach
+import hu.edzes.model.Drift
+import hu.edzes.model.drift
+import hu.edzes.model.targetPace
+import hu.edzes.model.weekSummary
+import hu.edzes.data.Feedback
+import hu.edzes.sync.Sheet
+import hu.edzes.sync.lapWindows
+import hu.edzes.sync.segments
 import hu.edzes.model.formSeries
 import hu.edzes.model.haversineM
 import hu.edzes.model.hrHistogram
@@ -166,13 +174,95 @@ class LogicTest {
         StravaActivity(id, "", "run", startMin * 60_000L, durMin * 60, null, null)
 
     @Test fun `Strava terv - atfedot osszekot, ujat feltolt, ismeretlent letolt`() {
-        assertTrue(overlaps(0, 600, 590_000, 600))
-        assertFalse(overlaps(0, 600, 600_000, 600))
+        assertTrue(overlaps(0, 600, 300_000, 600))
+        assertTrue(overlaps(0, 6000, 1_000_000, 60))
+        assertFalse(overlaps(0, 600, 590_000, 600))   // egymás után érő két edzés: a tíz másodperc átfedés nem teszi eggyé
         val local = listOf(activity(1, 0, 30), activity(2, 100, 30), activity(3, 200, 30, stravaId = 77))
         val plan = planStrava(local, listOf(remote(55, 2, 29), remote(77, 200, 30), remote(88, 500, 10)))
         assertEquals(listOf(1L to 55L), plan.links.map { it.first.id to it.second })
         assertEquals(listOf(2L), plan.uploads.map { it.id })
         assertEquals(listOf(88L), plan.imports.map { it.id })
+    }
+
+    @Test fun `ugyanaz az edzes masodszor nem megy fel`() {
+        // 1: appból feltöltve (77); 2: ugyanaz a Health Connectből még egyszer
+        val a = planStrava(listOf(activity(1, 0, 40, stravaId = 77), activity(2, 1, 38)), listOf(remote(77, 0, 40)))
+        assertEquals(listOf(2L), a.duplicates.map { it.id })
+        assertTrue(a.uploads.isEmpty() && a.links.isEmpty() && a.imports.isEmpty())
+        // Egyik sincs még fent: csak az appban mért megy fel, akkor is, ha a másik van előbb.
+        val b = planStrava(listOf(activity(3, 0, 40).copy(source = "hc"), activity(4, 1, 38)), emptyList())
+        assertEquals(listOf(4L) to listOf(3L), b.uploads.map { it.id } to b.duplicates.map { it.id })
+        // Egy távoli edzéshez csak egy helyi kapcsolódik.
+        val c = planStrava(listOf(activity(5, 0, 40), activity(6, 1, 38).copy(source = "hc")), listOf(remote(99, 0, 40)))
+        assertEquals(listOf(5L) to listOf(6L), c.links.map { it.first.id } to c.duplicates.map { it.id })
+    }
+
+    @Test fun `TCX korok - szakaszok es a koztuk levo pihenok, tavveszteseg nelkul`() {
+        val points = (0..100).map { TrackPoint(it * 1000L, 47.0 + it * 0.0001, 19.0) }
+        assertEquals(listOf(0L to 20_000L, 20_000L to 40_000L, 40_000L to 60_000L, 60_000L to 100_001L), lapWindows(0, points, listOf(20_000L to 40_000L, 60_000L to 100_000L)))
+        assertEquals(listOf(0L to 100_001L), lapWindows(0, points, listOf(0L to 100_500L)))   // üres kör nem lesz
+        val tcx = buildTcx("run", 0, 100, 1112.0, null, points, listOf(20_000L to 40_000L, 60_000L to 100_000L))
+        val doc = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(tcx.byteInputStream())
+        val laps = doc.getElementsByTagName("Lap")
+        assertEquals(4, laps.length)
+        assertEquals(101, doc.getElementsByTagName("Trackpoint").length)
+        val meters = Regex("<DistanceMeters>([\\d.]+)").findAll(tcx).sumOf { it.groupValues[1].toDouble() }
+        assertEquals(1112.0, meters, 1.0)
+    }
+
+    @Test fun `Strava-korok - szerkezetes edzesnel a szakaszok, kulonben a kilometerek`() {
+        val km = SetLog(activityId = 1, exercise = "Kilométer", durationS = 300, distanceM = 1000.0, startMs = 0, endMs = 300)
+        val fast = SetLog(activityId = 1, exercise = "Gyors", durationS = 90, distanceM = 400.0, startMs = 10, endMs = 20)
+        assertEquals(listOf(10L to 20L), segments(listOf(fast, km)))
+        assertEquals(listOf(0L to 300L), segments(listOf(km)))
+        assertTrue(segments(listOf(km.copy(startMs = null))).isEmpty())   // régi napló: egy kör, mint eddig
+        assertEquals("https://www.strava.com/api/v3/", Strava.api(LocalDate.of(2027, 1, 3)))
+        assertEquals("https://api-v3.strava.com/", Strava.api(LocalDate.of(2027, 6, 1)))
+    }
+
+    @Test fun `Eletem tabla - terv beolvasasa es valtozasok`() {
+        val rows = Sheet.parsePlan(
+            """{"terv":[
+              {"azonosito":"a1","datum":"2027-01-03","sport":"run","cim":"Hosszú futás","cel":"8 km · 6:45–7:00/km","megjegyzes":"könnyű","szakaszok":""},
+              {"azonosito":"a2","datum":"2027-01-05","sport":"run","cim":"Résztáv","cel":"","megjegyzes":"","szakaszok":"[{\"type\":\"segment\",\"name\":\"Gyors\",\"distance_m\":1000,\"target\":\"Z4\"}]"},
+              {"azonosito":"a3","datum":"rossz","sport":"run","cim":"X"},
+              {"azonosito":"a4","datum":"2027-01-06","sport":"golf","cim":"X"}]}"""
+        )
+        assertEquals(listOf("a1", "a2"), rows.map { it.extId })
+        assertEquals(405..420, targetPace(kotlinx.serialization.json.Json.decodeFromString<Workout>(rows[0].workoutJson).target))
+        assertEquals("hibás kulcs", runCatching { Sheet.parsePlan("""{"hiba":"hibás kulcs"}""") }.exceptionOrNull()?.message)
+
+        val day = LocalDate.of(2027, 1, 1).toEpochDay()
+        val own = Planned(id = 1, programId = null, date = day, title = "Saját", sport = "run", workoutJson = "{}")
+        val old = rows[0].copy(id = 2, title = "Régi cím")
+        val done = rows[1].copy(id = 3, title = "Megvolt", status = "DONE")
+        val gone = rows[0].copy(id = 4, extId = "a9")
+        val (up, del) = Sheet.planChanges(listOf(own, old, done, gone), rows, day)
+        assertEquals(listOf(2L to "Hosszú futás"), up.map { it.id to it.title })   // a kész edzéshez nem nyúlunk
+        assertEquals(listOf(4L), del.map { it.id })                                 // a sajáthoz sem
+        val seen = rows.map { "${it.extId}|${it.date}|${it.workoutJson}" }.toSet()
+        assertTrue(Sheet.planChanges(listOf(rows[0].copy(id = 2, date = day + 9)), rows, day, seen).first.isEmpty())   // telefonon áthelyezve: marad
+    }
+
+    @Test fun `Eletem tabla - eredmeny`() {
+        val a = Activity(id = 1, source = "app", sport = "run", title = "Futás", startMs = 5, durationS = 3270, distanceM = 8046.0, avgHr = 141, hrHist = "140:1800,170:600")
+        val o = Sheet.result(a, Feedback(1, 2, "jó volt"), "a1", 200).toString()
+        for (part in listOf(""""azonosito":"5"""", """"terv":"a1"""", """"perc":54.5""", """"km":8.05""", """"pulzus":141""", """"zonak":"Z1:0 Z2:30 Z3:0 Z4:10 Z5:0"""", """"nehezseg":2""", """"megjegyzes":"jó volt""""))
+            assertTrue("$part\n$o", part in o)
+    }
+
+    @Test fun `heti osszesito`() {
+        val today = LocalDate.of(2026, 12, 30)   // szerda
+        fun ms(d: LocalDate) = d.atTime(18, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        fun plan(d: LocalDate, sport: String, status: String) = Planned(programId = null, date = d.toEpochDay(), title = "", sport = sport, workoutJson = "{}", status = status)
+        val w = weekSummary(
+            listOf(plan(today, "swim", "DONE"), plan(today.plusDays(4), "run", "PLANNED"), plan(today.plusDays(9), "run", "PLANNED")),
+            listOf(Activity(source = "app", sport = "run", title = "", startMs = ms(today.minusDays(1)), durationS = 5700, distanceM = 8000.0)), today,
+        )
+        assertEquals("1/2 kész", w.progress)
+        assertEquals("1 ó 35 p · futás 8,00 km", w.totals)
+        assertEquals(listOf(null, "run", "swim", null, null, null, "run"), w.days.map { it.sport })
+        assertEquals(listOf(1, 2), w.days.withIndex().filter { it.value.done }.map { it.index })
     }
 
     @Test fun `sorozatok leirasa`() {
@@ -233,7 +323,7 @@ class LogicTest {
     }
 
     @Test fun `pulzuszonak, hisztogram, terheles`() {
-        assertEquals(listOf(0, 1, 2, 3, 4, 5, 5), listOf(90, 100, 120, 140, 160, 180, 200).map { zoneOf(it, 200) })
+        assertEquals(listOf(0, 1, 1, 2, 2, 3, 3, 4, 4, 5), listOf(90, 100, 124, 125, 145, 146, 165, 166, 183, 184).map { zoneOf(it, 200) })
         assertEquals(4, targetZone("1/5. kör · Z4, 4:30/km"))
         assertEquals(2, targetZone("40 perc · z2"))
         assertNull(targetZone("könnyű"))
@@ -241,9 +331,9 @@ class LogicTest {
         val samples = (0 until 6).map { it * 10_000L to 141 } + (6 until 9).map { it * 10_000L to 163 } + listOf(90_000L to 182, 190_000L to 150)
         val hist = hrHistogram(samples)!!
         assertEquals("140:60,160:30,180:30", hist)
-        assertEquals(listOf(0, 0, 0, 60, 30, 30), zoneSeconds(hist, 200)!!.toList())
+        assertEquals(listOf(0, 0, 60, 30, 30, 0), zoneSeconds(hist, 200)!!.toList())
         val a = Activity(source = "app", sport = "run", title = "", startMs = 0, durationS = 600, avgHr = 150, hrHist = hist)
-        assertEquals(1.0 * 3 + 0.5 * 4 + 0.5 * 5, trainingLoad(a, 200), 1e-9)
+        assertEquals(1.0 * 2 + 0.5 * 3 + 0.5 * 4, trainingLoad(a, 200), 1e-9)
         assertEquals(10.0 * 3, trainingLoad(a.copy(hrHist = null), 200), 1e-9)   // átlagpulzus 150 = Z3
         assertEquals(10.0 * 2, trainingLoad(a, null), 1e-9)
         val form = formSeries(List(60) { 42.0 })
@@ -251,17 +341,38 @@ class LogicTest {
         assertEquals(1.0, form[0].fitness, 1e-9)
     }
 
-    @Test fun `zonaedzo csak tartos elteresnel szol`() {
-        val c = ZoneCoach()
-        assertNull(c.check(0, 10_000, 5, 2))            // a lépés eleje: türelem
-        assertNull(c.check(50_000, 50_000, 3, 2))       // most lépett ki
-        assertNull(c.check(60_000, 60_000, 3, 2))
-        assertEquals("Pulzus magas, lassíts", c.check(66_000, 66_000, 3, 2))
-        assertNull(c.check(90_000, 90_000, 3, 2))       // 45 mp-en belül nem ismétel
-        assertNull(c.check(100_000, 100_000, 2, 2))     // visszatért
-        assertNull(c.check(120_000, 120_000, 1, 2))
-        assertEquals("Pulzus alacsony, gyorsíts", c.check(136_000, 136_000, 1, 2))
-        assertNull(c.check(200_000, 200_000, 1, null))  // nincs célzóna
+    @Test fun `edzo csak tartos elteresnel szol, konnyu edzesen nem hajszol`() {
+        val c = Coach()
+        fun hr(ms: Long, zone: Int, target: Int) = c.check(ms, ms, drift(zone, target, null, null))
+        assertNull(hr(10_000, 5, 2))            // a lépés eleje: türelem
+        assertNull(hr(50_000, 3, 2))            // most lépett ki
+        assertNull(hr(60_000, 3, 2))
+        assertEquals("Magas a pulzus, lassíts", hr(66_000, 3, 2))
+        assertNull(hr(90_000, 3, 2))            // 45 mp-en belül nem ismétel
+        assertNull(hr(100_000, 2, 2))           // visszatért
+        assertNull(hr(120_000, 1, 2))
+        assertNull(hr(200_000, 1, 2))           // Z2 alatt sem sürget
+        assertNull(hr(210_000, 2, 4))
+        assertEquals("Alacsony a pulzus, gyorsíts", hr(226_000, 2, 4))
+    }
+
+    @Test fun `tempocel vezet, de a pulzuscel erosebb`() {
+        assertEquals(405..420, targetPace("8 km · 6:45–7:00/km"))
+        assertEquals(405..420, targetPace("6:45-7:00 perc/km"))
+        assertEquals(270..270, targetPace("1/5. kör · Z4, 4:30/km"))
+        assertNull(targetPace("40 perc · Z2"))
+        val goal = 405..420
+        assertEquals(Drift.TOO_FAST, drift(null, null, 394, goal))
+        assertNull(drift(null, null, 395, goal))
+        assertNull(drift(null, null, 430, goal))
+        assertEquals(Drift.TOO_SLOW, drift(null, null, 431, goal))
+        assertNull(drift(2, 2, 300, goal))                          // a pulzus rendben: a tempó csak kiírva
+        assertEquals(Drift.TOO_FAST, drift(null, 2, 300, goal))     // nincs élő pulzus: a tempó vezet
+        assertNull(drift(null, null, null, goal))                   // nincs GPS
+        val c = Coach()
+        assertNull(c.check(50_000, 50_000, Drift.TOO_FAST))
+        assertNull(c.check(69_000, 69_000, Drift.TOO_FAST))
+        assertEquals("Túl gyors, lassíts egy kicsit", c.check(70_000, 70_000, Drift.TOO_FAST))
     }
 
     @Test fun `tempo a GPS pontokbol`() {
@@ -288,12 +399,12 @@ class LogicTest {
             Planned(programId = 1, date = day.minusDays(1).toEpochDay(), title = "Úszás", sport = "swim", workoutJson = "{}", status = "SKIPPED"),
             Planned(programId = 1, date = day.toEpochDay(), title = "Intervall", sport = "run", workoutJson = "{}", status = "DONE"),
         )
-        val r = trainingReport(acts, logs, planned, 200, day, 4)
+        val r = trainingReport(acts, logs, planned, 200, day, 4, mapOf(1L to Feedback(1, 4, "meleg volt")))
         for (expected in listOf(
             "# Edzésnapló — utolsó 4 hét (2026-10-19 – 2026-11-11)",
-            "| 2026-11-09 | 1 | 50:00 | 10,00 km | 0,00 km | 170 | 1/3 |",
+            "| 2026-11-09 | 1 | 50:00 | 10,00 km | 0,00 km | 140 | 1/3 |",
             "| 2026-11-02 | 1 | 1:00:00 | 0,00 km | 0,00 km | 120 | 0/0 |",
-            "### 2026-11-11 — Futás: Intervall\n- idő 50:00, táv 10,00 km, tempó 5:00/km, átlagpulzus 150\n- zónaidők: Z3 30:00, Z4 20:00\n- Gyors: 400 m 1:32",
+            "### 2026-11-11 — Futás: Intervall\n- idő 50:00, táv 10,00 km, tempó 5:00/km, átlagpulzus 150\n- zónaidők: Z2 30:00, Z4 20:00\n- nehézség 4/5: meleg volt\n- Gyors: 400 m 1:32",
             "- Fekvenyomás: 8×60 kg",
             "- 2026-11-13 — Futás: Hosszú futás (90 perc · Z2)",
             "## Kihagyott / el nem végzett tervek\n\n- 2026-11-10 — Úszás: Úszás",

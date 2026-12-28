@@ -1,0 +1,12 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+    android:gravity="center_horizontal" android:orientation="vertical">
+    <FrameLayout android:layout_width="46dp" android:layout_height="46dp" android:layout_marginBottom="4dp">
+        <ImageView android:id="@+id/icon_bg" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:src="@drawable/widget_circle" android:tint="@color/sport_run" android:importantForAccessibility="no" />
+        <ImageView android:id="@+id/icon" android:layout_width="26dp" android:layout_height="26dp" android:layout_gravity="center"
+            android:src="@drawable/ic_run" android:tint="@color/widget_bg" android:importantForAccessibility="no" />
+    </FrameLayout>
+    <TextView android:id="@+id/label" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:maxLines="1" android:text="Futás" android:textColor="@color/widget_muted" android:textSize="12sp" />
+</LinearLayout>

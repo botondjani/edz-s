@@ -15,13 +15,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,7 +38,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.PermissionController
 import hu.edzes.data.DONE
@@ -50,14 +45,34 @@ import hu.edzes.data.SKIPPED
 import hu.edzes.data.Templates
 import hu.edzes.model.intervalWorkout
 import hu.edzes.model.Workout
-import hu.edzes.model.sportEmoji
 import hu.edzes.model.sportName
 import hu.edzes.model.summary
 import hu.edzes.sync.Hc
 import hu.edzes.sync.Sync
 import kotlinx.coroutines.launch
-import java.time.DayOfWeek
 import java.time.LocalDate
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.text.font.FontWeight
+import hu.edzes.R
+import hu.edzes.UiState
+import hu.edzes.dao
+import hu.edzes.data.Activity
+import hu.edzes.data.PLANNED
+import hu.edzes.data.Planned
+import hu.edzes.data.Sessions
+import hu.edzes.model.DAY_LETTERS
+import hu.edzes.model.weekSummary
+import hu.edzes.player.Player
+import hu.edzes.player.store
+import java.time.format.DateTimeFormatter
 
 @Composable
 fun TodayScreen() {
@@ -72,61 +87,58 @@ fun TodayScreen() {
     var openActivity by remember { mutableStateOf<Long?>(null) }
     var templates by remember { mutableStateOf(Templates.load(ctx)) }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Title(fmtDay(today).replaceFirstChar { it.uppercase() })
-                Text(
-                    if (syncing) "Szinkronizálás…" else syncStatus.ifEmpty { "Még nem volt szinkron" }.let { "Szinkron: $it" },
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
-                )
+                Text(today.format(WEEKDAY).replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.headlineLarge)
+                Text(today.format(MONTH_DAY), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.outline)
             }
-            if (syncing) CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp))
-            else IconButton(onClick = { scope.launch { Sync.run(ctx.applicationContext) } }) { Icon(Icons.Default.Refresh, "Szinkronizálás") }
+            if (syncing) CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.dp)
+            else IconButton(onClick = { scope.launch { Sync.run(ctx.applicationContext) } }) { Glyph(R.drawable.ic_sync, "Szinkronizálás") }
+            IconButton(onClick = { UiState.settings = true }) { Glyph(R.drawable.ic_settings, "Beállítások") }
         }
 
+        LeftoverCard()
         HealthConnectCard()
-
+        // Csak a baj látszik itt; a rendben lefutott szinkron részletei a Beállításokban vannak.
+        if ("hiba" in syncStatus || "FIGYELEM" in syncStatus) Notice(syncStatus)
         val waiting = activities.filter { it.needsRoute }
-        if (waiting.isNotEmpty()) Card(
-            Modifier.fillMaxWidth().padding(top = 8.dp).clickable { openActivity = waiting.first().id },
-            colors = CardDefaults.cardColors(MaterialTheme.colorScheme.tertiaryContainer),
-        ) {
+        if (waiting.isNotEmpty())
+            Notice("${waiting.size} edzés útvonalának feltöltéséhez engedély kell. Koppints ide, és válaszd a „Minden útvonal engedélyezése” lehetőséget.") { openActivity = waiting.first().id }
+
+        val todays = planned.filter { it.date == today.toEpochDay() }
+        val next = planned.firstOrNull { it.date > today.toEpochDay() && it.status == PLANNED }
+        todays.forEach { HeroCard(it, start) }
+        if (todays.isEmpty()) Panel {
+            Text("Mára nincs terv", style = MaterialTheme.typography.titleLarge)
             Text(
-                "${waiting.size} edzés útvonalának feltöltéséhez engedély kell. Koppints ide, és válaszd a „Minden útvonal engedélyezése” lehetőséget.",
-                Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium,
+                next?.let { "A következő: ${it.title}, ${fmtDay(LocalDate.ofEpochDay(it.date))}" } ?: "Pihenj, vagy indíts egy szabad edzést lent.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline,
             )
         }
 
-        val week = planned.filter { it.status != SKIPPED && LocalDate.ofEpochDay(it.date).with(DayOfWeek.MONDAY) == today.with(DayOfWeek.MONDAY) }
-        val todays = planned.filter { it.date == today.toEpochDay() }
-        if (todays.isNotEmpty() || week.isNotEmpty())
-            Section("Mai terv" + if (week.isNotEmpty()) " · a héten ${week.count { it.status == DONE }}/${week.size} kész" else "")
-        todays.forEach { PlannedCard(it, start) }
+        WeekPanel(planned, activities, today)
 
         Section("Edzés indítása most")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StartButton("run", Modifier.weight(1f)) { start(Workout(sportName("run"), "run"), null) }
-            StartButton("bike", Modifier.weight(1f)) { start(Workout(sportName("bike"), "bike"), null) }
-            StartButton("walk", Modifier.weight(1f)) { start(Workout(sportName("walk"), "walk"), null) }
+            QuickStart("run", "Futás") { start(Workout(sportName("run"), "run"), null) }
+            QuickStart("bike", "Bringa") { start(Workout(sportName("bike"), "bike"), null) }
+            QuickStart("strength", "Súlyzós") { start(Workout("Súlyzós edzés", "strength"), null) }
+            QuickStart("walk", "Séta") { start(Workout(sportName("walk"), "walk"), null) }
+            QuickStart("hiit", "Intervall") { intervalDialog = true }
         }
-        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StartButton("strength", Modifier.weight(1f), "Súlyzós") { start(Workout("Súlyzós edzés", "strength"), null) }
-            StartButton("hiit", Modifier.weight(1f), "Intervall") { intervalDialog = true }
-        }
-        Text(
-            "Futás, kerékpár, séta: élő idő, táv, tempó és pulzus, GPS-szel rögzítve. Súlyzós: sorozatok naplózása pihenőidővel. " +
-                "Intervall: saját munka/pihenő körök. Az úszást az óra méri, utána magától megjelenik az Előzményekben.",
-            Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
-        )
 
         if (templates.isNotEmpty()) Section("Mentett edzések")
         templates.forEach { t ->
-            Card(Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { start(t, null) }) {
-                Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                        Text("▶ ${sportEmoji(t.sport)} ${t.title}", style = MaterialTheme.typography.titleSmall)
-                        Text(t.summary().joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+            Surface(onClick = { start(t, null) }, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
+                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SportBadge(t.sport)
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(t.title, style = MaterialTheme.typography.titleMedium)
+                        Text(t.summary().joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
                     }
                     IconButton(onClick = { templates = templates - t; Templates.save(ctx, templates) }) { Icon(Icons.Default.Close, "Törlés") }
                 }
@@ -134,8 +146,10 @@ fun TodayScreen() {
         }
 
         val todaysActivities = activities.filter { dayOf(it.startMs) == today }
-        if (todaysActivities.isNotEmpty()) Section("Ma elvégezve")
-        todaysActivities.forEach { a -> ActivityRow(a) { openActivity = a.id } }
+        if (todaysActivities.isNotEmpty()) {
+            Section("Ma elvégezve")
+            Panel { todaysActivities.forEach { a -> ActivityRow(a) { openActivity = a.id } } }
+        }
 
         val upcoming = planned.filter { it.date > today.toEpochDay() && it.date <= today.toEpochDay() + 7 }
         if (upcoming.isNotEmpty()) Section("Következő 7 nap")
@@ -149,9 +163,111 @@ fun TodayScreen() {
     activities.firstOrNull { it.id == openActivity }?.let { ActivityDialog(it) { openActivity = null } }
 }
 
+private val WEEKDAY = DateTimeFormatter.ofPattern("EEEE", HU)
+private val MONTH_DAY = DateTimeFormatter.ofPattern("MMMM d.", HU)
+
+/** Figyelmeztetés vagy teendő, ami csak akkor látszik, ha tényleg van. */
 @Composable
-private fun StartButton(sport: String, modifier: Modifier, label: String = sportName(sport), onClick: () -> Unit) =
-    FilledTonalButton(onClick, modifier.height(64.dp)) { Text("${sportEmoji(sport)}\n$label", textAlign = TextAlign.Center) }
+fun Notice(text: String, onClick: (() -> Unit)? = null) = Surface(
+    Modifier.fillMaxWidth().let { if (onClick != null) it.clickable(onClick = onClick) else it },
+    shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.tertiaryContainer,
+) { Text(text, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium) }
+
+/** Összeomlás vagy lemerülés után félbemaradt edzés: folytatható, vagy menthető addig, ameddig eljutott. */
+@Composable
+private fun LeftoverCard() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val starter = rememberStarter()
+    var s by remember { mutableStateOf(Sessions.load(ctx)) }
+    val left = s ?: return
+    Panel(color = MaterialTheme.colorScheme.tertiaryContainer) {
+        Text("Félbemaradt edzés", style = MaterialTheme.typography.titleMedium)
+        Text("${left.workout.title}, ${fmtClock(left.totalMs / 1000)}" + if (left.totalDistM > 0) ", ${fmtKm(left.totalDistM)}" else "", style = MaterialTheme.typography.bodyMedium)
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { s = null; Player.restore = true; starter(left.workout, left.plannedId) }) { Text("Folytatom") }
+            TextButton(onClick = {
+                s = null
+                scope.launch {
+                    val hr = Sessions.heartRates(ctx).mapNotNull { p -> p.hr?.let { p.timeMs to it } }
+                    Player.finished.value = store(ctx.applicationContext, left, Sessions.points(ctx), hr)
+                    Sessions.clear(ctx)
+                }
+            }) { Text("Mentem") }
+            TextButton(onClick = { s = null; Sessions.clear(ctx) }) { Text("Eldobom") }
+        }
+    }
+}
+
+/** A mai edzés: ez a képernyő legfontosabb eleme, a sport színével. */
+@Composable
+private fun HeroCard(p: Planned, onStart: (Workout, Long?) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val workout = remember(p.workoutJson) { p.workout() }
+    val color = sportColor(p.sport)
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = color.copy(alpha = 0.16f).compositeOver(MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.padding(20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SportBadge(p.sport, 48.dp, filled = p.status == DONE)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(if (p.status == DONE) "Mára kész" else if (p.status == SKIPPED) "Mára kihagyva" else "Mai edzés", style = MaterialTheme.typography.labelLarge, color = color)
+                    Text(p.title, style = MaterialTheme.typography.headlineSmall)
+                }
+                PlannedMenu(p, onStart, workout)
+            }
+            WorkoutShape(workout, Modifier.padding(top = 16.dp))
+            workout.summary().forEach { Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyLarge) }
+            workout.notes?.let { Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            if (p.status == PLANNED) {
+                val colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = MaterialTheme.colorScheme.surfaceContainerLowest)
+                // Úszást a telefon nem tud mérni: azt az óra rögzíti, és a Health Connectből érkezik.
+                if (p.sport != "swim") Button({ onStart(workout, p.id) }, Modifier.padding(top = 16.dp).fillMaxWidth().height(56.dp), colors = colors) {
+                    Glyph(R.drawable.ic_play, null, tint = MaterialTheme.colorScheme.surfaceContainerLowest)
+                    Text("Indítás", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
+                } else Button({ scope.launch { ctx.dao.update(p.copy(status = DONE)) } }, Modifier.padding(top = 16.dp).fillMaxWidth().height(56.dp), colors = colors) {
+                    Text("Leúsztam", style = MaterialTheme.typography.titleMedium)
+                }
+            }
+        }
+    }
+}
+
+/** A hét egy pillantásra: naponként a sport ikonja (teli = kész), alatta az összesítő. */
+@Composable
+private fun WeekPanel(planned: List<Planned>, activities: List<Activity>, today: LocalDate) {
+    val week = weekSummary(planned, activities, today)
+    Panel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Ez a hét", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Text(week.progress, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        }
+        Row(Modifier.padding(vertical = 12.dp)) {
+            week.days.forEachIndexed { i, d ->
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    val isToday = i == today.dayOfWeek.value - 1
+                    Text(DAY_LETTERS[i], style = MaterialTheme.typography.labelMedium, fontWeight = if (isToday) FontWeight.Bold else null,
+                        color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+                    Box(Modifier.padding(top = 6.dp).size(36.dp), contentAlignment = Alignment.Center) {
+                        if (d.sport != null) SportBadge(d.sport, 36.dp, filled = d.done)
+                        else Box(Modifier.size(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.outlineVariant))
+                    }
+                }
+            }
+        }
+        Text(week.totals, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline)
+    }
+}
+
+@Composable
+private fun RowScope.QuickStart(sport: String, label: String, onClick: () -> Unit) = Surface(
+    onClick, Modifier.weight(1f), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer,
+) {
+    Column(Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        SportBadge(sport, 40.dp)
+        Text(label, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+    }
+}
 
 /** Amíg a Health Connect nincs összekapcsolva, a főképernyőn is szólunk, egy gombnyomásos beállítással. */
 @Composable
@@ -165,14 +281,8 @@ private fun HealthConnectCard() {
         tick++
         scope.launch { Sync.run(ctx.applicationContext) }
     }
-    if (!granted) Card(
-        Modifier.fillMaxWidth().padding(top = 8.dp).clickable { request.launch(Hc.REQUEST) },
-        colors = CardDefaults.cardColors(MaterialTheme.colorScheme.tertiaryContainer),
-    ) {
-        Text(
-            "A Health Connect nincs összekapcsolva, ezért az órával (Fitbit / Google Health) mért edzések és a pulzus nem jelennek meg. Koppints ide az engedélyek megadásához.",
-            Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium,
-        )
+    if (!granted) Notice("A Health Connect nincs összekapcsolva, ezért az órával (Fitbit / Google Health) mért edzések és a pulzus nem jelennek meg. Koppints ide az engedélyek megadásához.") {
+        request.launch(Hc.REQUEST)
     }
 }
 

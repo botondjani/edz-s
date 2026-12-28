@@ -1,0 +1,97 @@
+package hu.edzes.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import hu.edzes.app
+import hu.edzes.dao
+import hu.edzes.data.Activity
+import hu.edzes.data.Feedback
+import hu.edzes.maxHr
+import hu.edzes.model.zoneSeconds
+import hu.edzes.sync.Sync
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+val DIFFICULTY = listOf("Nagyon könnyű", "Könnyű", "Közepes", "Nehéz", "Nagyon nehéz")
+
+/** Edzés után: mi lett belőle, és milyen nehéz volt. Egy koppintás elég, a szöveg nem kötelező. */
+@Composable
+fun FeedbackScreen(activityId: Long, onDone: () -> Unit) {
+    val ctx = LocalContext.current
+    var activity by remember(activityId) { mutableStateOf<Activity?>(null) }
+    var difficulty by remember(activityId) { mutableIntStateOf(0) }
+    var note by remember(activityId) { mutableStateOf("") }
+    LaunchedEffect(activityId) {
+        activity = ctx.dao.activity(activityId)
+        ctx.dao.feedback(activityId).first()?.let { difficulty = it.difficulty; note = it.note.orEmpty() }
+    }
+    BackHandler(onBack = onDone)
+    Surface(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            activity?.let { a ->
+                SportBadge(a.sport, 72.dp, filled = true)
+                Text(a.title, style = MaterialTheme.typography.headlineMedium)
+                Panel(Modifier.padding(top = 8.dp)) {
+                    StatGrid(a)
+                    zoneSeconds(a.hrHist, ctx.maxHr)?.let { z ->
+                        val times = (1..5).filter { z[it] >= 30 }.joinToString(" · ") { "Z$it ${fmtClock(z[it].toLong())}" }
+                        if (times.isNotEmpty()) Text(times, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                    }
+                }
+            }
+            Text("Milyen nehéz volt?", Modifier.padding(top = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.titleLarge)
+            DIFFICULTY.forEachIndexed { i, label ->
+                val selected = difficulty == i + 1
+                val color = ZONE_COLORS[i + 1]
+                Surface(
+                    { difficulty = i + 1 },
+                    Modifier.fillMaxWidth().height(52.dp).then(if (selected) Modifier.border(2.dp, color, MaterialTheme.shapes.medium) else Modifier),
+                    shape = MaterialTheme.shapes.medium, color = if (selected) color.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceContainer,
+                ) { Box(contentAlignment = Alignment.Center) { Text(label, style = MaterialTheme.typography.titleMedium) } }
+            }
+            OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text("Megjegyzés (nem kötelező)") })
+            Button(
+                onClick = {
+                    val app = ctx.app
+                    app.scope.launch {
+                        app.dao.save(Feedback(activityId, difficulty, note.trim().ifEmpty { null }))
+                        Sync.run(app)
+                    }
+                    onDone()
+                },
+                Modifier.fillMaxWidth().height(56.dp), enabled = difficulty > 0,
+            ) { Text("Kész", style = MaterialTheme.typography.titleMedium) }
+            TextButton(onClick = onDone) { Text("Most nem") }
+        }
+    }
+}

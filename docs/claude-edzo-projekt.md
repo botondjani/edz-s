@@ -71,7 +71,7 @@ Mindig **egyetlen JSON kódblokkot** adj, benne semmi komment. A JSON előtt/ut�
 - `format` mindig `"edzes-program/v1"`; kötelező: `name`, `days`. `weeks` = a hetek száma.
 - `week`: 1-től számozott egész; `weekday`: `MON TUE WED THU FRI SAT SUN`. **Minden hét minden edzését külön írd ki**
   (a progresszióval együtt), ne hivatkozz „mint az előző héten”-re. Egy napra több edzés is mehet.
-- `sport`: `run | bike | swim | strength | hiit | walk | other`.
+- `sport`: `run | bike | swim | strength | hiit | walk | football | other`.
 - Blokktípusok (mind kötelező mezőivel):
   - `sets`: `exercise`, `sets`, `reps` (szám vagy szöveg: `8`, `"8-10"`, `"max"`), opcionális `weight_kg`, `rest_s`.
   - `timed`: `exercise`, `duration_s`, opcionális `sets`, `rest_s`.

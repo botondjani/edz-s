@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -64,7 +65,7 @@ fun StackedBars(bars: List<List<Float>>, colors: List<Color>) {
             parts.forEachIndexed { j, v ->
                 val h = size.height * v / top
                 y -= h
-                drawRect(colors[j], Offset(i * slot + slot * 0.15f, y), Size(slot * 0.7f, h))
+                drawRect(colors[j], Offset(i * slot + slot * 0.2f, y), Size(slot * 0.6f, h))
             }
         }
     }
@@ -72,9 +73,8 @@ fun StackedBars(bars: List<List<Float>>, colors: List<Color>) {
 
 /** Az útvonal vonala (térképcsempék nélkül), zöld rajt- és piros célponttal. */
 @Composable
-fun RouteMap(points: List<Pair<Double, Double>>) {
+fun RouteMap(points: List<Pair<Double, Double>>, line: Color) {
     if (points.size < 2) return
-    val line = MaterialTheme.colorScheme.primary
     Canvas(Modifier.fillMaxWidth().height(220.dp).padding(8.dp)) {
         val minLat = points.minOf { it.first }
         val maxLat = points.maxOf { it.first }
@@ -97,7 +97,7 @@ fun RouteMap(points: List<Pair<Double, Double>>) {
 }
 
 @Composable
-fun Legend(items: List<Pair<Color, String>>) = Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+fun Legend(items: List<Pair<Color, String>>) = FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
     items.forEach { (color, label) ->
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(10.dp).clip(CircleShape).background(color))

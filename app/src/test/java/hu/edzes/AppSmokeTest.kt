@@ -5,7 +5,10 @@ import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import hu.edzes.data.Sessions
+import hu.edzes.player.Player
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import android.location.Location
@@ -91,11 +94,11 @@ class AppSmokeTest {
         tab("Naptár")
         tab("Ma")
         shot("ma-inditas")
-        rule.onNodeWithText("▶ 🏃 6 × 400 m / 90 mp").performScrollTo().performClick()
+        rule.onNodeWithText("6 × 400 m / 90 mp").performScrollTo().performClick()
         val service = Robolectric.buildService(PlayerService::class.java).create().startCommand(0, 0)
         rule.waitForIdle()
         rule.onNodeWithText("Bemelegítés").assertIsDisplayed()
-        rule.onNodeWithText("Tovább ▶").performClick()
+        rule.onNodeWithContentDescription("Tovább").performClick()
         rule.onNodeWithText("Gyors").assertIsDisplayed()
         rule.onNodeWithText("1/6. kör").assertIsDisplayed()
         move(20)
@@ -108,9 +111,21 @@ class AppSmokeTest {
         rule.onNodeWithText("1. km  1:", substring = true).assertIsDisplayed()   // kilométeres részidő a képernyőn
         shot("futas-reszidok")
         move(20)
+        // 10 mp-enként lemezre kerül az állapot: összeomlás után innen folytatható.
+        val saved = Sessions.load(app)!!
+        assertTrue("${saved.totalDistM} m, ${Sessions.points(app).size} pont", saved.totalDistM > 1400 && Sessions.points(app).size > 130)
+        assertEquals(3, saved.index)
         rule.onNodeWithText("Befejezés").performClick()
         rule.onNodeWithText("Mentés").performClick()
         service.destroy()
+        await { Player.finished.value != null }
+        assertEquals(null, Sessions.load(app))
+        rule.onNodeWithText("Milyen nehéz volt?").assertIsDisplayed()
+        rule.onNodeWithText("Nehéz").performClick()
+        await { rule.onAllNodesWithText("6 × 400 m / 90 mp").fetchSemanticsNodes().isNotEmpty() }
+        shot("visszajelzes")
+        rule.onNodeWithText("Kész").performScrollTo().performClick()
+        await { runBlocking { app.db.dao().allFeedback() }.map { it.difficulty } == listOf(4) }
 
         val dao = app.db.dao()
         await { runBlocking { dao.activities().first() }.size == 2 && Tracks.read(app, runBlocking { dao.activities().first() }.first().id).isNotEmpty() }
@@ -121,6 +136,8 @@ class AppSmokeTest {
         val laps = runBlocking { describe(dao.setLogs(run.id)) }
         assertTrue(laps, Regex("Gyors: 4\\d\\d m 0:3\\d\nKilométer: 1 km 1:\\d\\d, 6\\d\\d m 1:\\d\\d").matches(laps))
         assertTrue(Tracks.read(app, run.id).size > 140)
+        // Minden szakasznak van kezdete és vége a Strava-körökhöz.
+        assertTrue(runBlocking { dao.setLogs(run.id) }.all { it.startMs!! < it.endMs!! })
     }
 
     @Test fun `import, edzes, mentes`() {
@@ -153,14 +170,14 @@ class AppSmokeTest {
         shot("programok")
 
         tab("Ma")
-        await { rule.onAllNodesWithText("▶ Indítás").fetchSemanticsNodes().size == 2 }
+        await { rule.onAllNodesWithText("Indítás").fetchSemanticsNodes().size == 1 }
         shot("ma")
         tab("Naptár")
         shot("naptar")
         tab("Ma")
 
         // Edzés: 2 sorozat pihenővel, majd időzített plank
-        rule.onAllNodesWithText("▶ Indítás")[0].performClick()
+        rule.onAllNodesWithText("Indítás")[0].performClick()
         val service = Robolectric.buildService(PlayerService::class.java).create().startCommand(0, 0)
         rule.waitForIdle()
         rule.onNodeWithText("1/2. sorozat · 8 ism. × 60 kg").assertIsDisplayed()
@@ -176,12 +193,14 @@ class AppSmokeTest {
         idle(91)
         rule.onNodeWithText("Plank").assertIsDisplayed()
         idle(31)
-        rule.onNodeWithText("Minden lépés kész 🎉").assertIsDisplayed()
+        rule.onNodeWithText("Minden lépés kész").assertIsDisplayed()
         rule.onNodeWithText("Befejezés").performClick()
         rule.waitForIdle()
         shot("lejatszo-befejezes")
         rule.onNodeWithText("Mentés").performClick()
         service.destroy()   // a Robolectric nem állítja le magától a stopSelf() után
+        await { Player.finished.value != null }
+        rule.onNodeWithText("Most nem").performScrollTo().performClick()
 
         val dao = app.db.dao()
         await { runBlocking { dao.plannedOn(LocalDate.now().toEpochDay()) }.single().status == DONE }
@@ -211,7 +230,9 @@ class AppSmokeTest {
         shot("statisztika")
         val report = runBlocking { hu.edzes.ui.buildReport(app, 4) }
         assertTrue(report, "Futás: 6 × 400 m / 90 mp" in report && "- Gyors: 4" in report && "Súlyzós edzés: Felsőtest A" in report)
-        tab("Beállítások")
+        rule.onNodeWithText("Ma").performClick()
+        shot("ma-kesz")
+        rule.onNodeWithContentDescription("Beállítások").performScrollTo().performClick()
         shot("beallitasok")
     }
 }

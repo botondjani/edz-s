@@ -1,0 +1,8 @@
+<resources>
+    <string name="widget_today">Mai edzés</string>
+    <string name="widget_today_info">A mai vagy a következő edzésed, egy koppintással indítható</string>
+    <string name="widget_week">Heti haladás</string>
+    <string name="widget_week_info">Mi van kész és mi van hátra a héten</string>
+    <string name="widget_quick">Gyorsindítás</string>
+    <string name="widget_quick_info">Szabad edzés indítása egy koppintással</string>
+</resources>

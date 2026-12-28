@@ -18,7 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -35,7 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import hu.edzes.UiState
 import hu.edzes.dao
@@ -45,7 +43,6 @@ import hu.edzes.model.CLAUDE_PROMPT
 import hu.edzes.model.ProgramParser
 import hu.edzes.model.ProgramSpec
 import hu.edzes.model.dates
-import hu.edzes.model.sportEmoji
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import java.time.DayOfWeek
@@ -87,14 +84,12 @@ fun ProgramsScreen() {
         )
         programs.forEach { p ->
             val spec = remember(p.id) { ProgramParser.parse(p.json).program }
-            Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                Column(Modifier.padding(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 4.dp)) {
-                    Text(p.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text("${p.weeks} hét · ${spec?.days?.size ?: 0} edzés", style = MaterialTheme.typography.bodySmall)
-                    Row {
-                        TextButton(onClick = { scheduling = p }) { Text("Ütemezés / újraindítás") }
-                        TextButton(onClick = { deleting = p }) { Text("Törlés") }
-                    }
+            Panel(Modifier.padding(top = 12.dp)) {
+                Text(p.name, style = MaterialTheme.typography.titleMedium)
+                Text("${p.weeks} hét · ${spec?.days?.size ?: 0} edzés", style = MaterialTheme.typography.bodySmall)
+                Row {
+                    TextButton(onClick = { scheduling = p }) { Text("Ütemezés / újraindítás") }
+                    TextButton(onClick = { deleting = p }) { Text("Törlés") }
                 }
             }
         }
@@ -153,7 +148,7 @@ fun ImportScreen(initial: String) {
                 Text(program.name, style = MaterialTheme.typography.titleMedium)
                 Text("${program.weeks} hét · ${program.days.size} edzés", style = MaterialTheme.typography.bodySmall)
                 program.days.filter { it.week == 1 }.forEach {
-                    Text("1. hét, ${WEEKDAYS[it.weekday - 1]}: ${sportEmoji(it.workout.sport)} ${it.workout.title}", style = MaterialTheme.typography.bodySmall)
+                    Text("1. hét, ${WEEKDAYS[it.weekday - 1]}: ${it.workout.title}", style = MaterialTheme.typography.bodySmall)
                 }
             }
             Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

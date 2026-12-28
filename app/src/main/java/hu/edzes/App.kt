@@ -18,6 +18,10 @@ import hu.edzes.sync.SyncWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.launch
+import hu.edzes.widget.Widgets
 import java.util.concurrent.TimeUnit
 
 class App : Application(), Configuration.Provider {
@@ -35,6 +39,8 @@ class App : Application(), Configuration.Provider {
             PeriodicWorkRequestBuilder<SyncWorker>(6, TimeUnit.HOURS)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build(),
         )
+        // Ha bármi változik a tervben vagy az edzésekben, a widgetek is frissülnek.
+        scope.launch { combine(db.dao().planned(), db.dao().activities()) { _, _ -> }.conflate().collect { Widgets.update(this@App) } }
     }
 
     companion object { const val CHANNEL = "player" }
@@ -42,4 +48,6 @@ class App : Application(), Configuration.Provider {
 
 val Context.app get() = applicationContext as App
 val Context.dao: EdzesDao get() = app.db.dao()
+/** Max pulzus a zónákhoz. Amíg nincs beírva, 200-zal számolunk. */
+val Context.maxHr: Int get() = prefs.getInt("max_hr", 0).takeIf { it > 0 } ?: 200
 val Context.prefs: SharedPreferences get() = getSharedPreferences("edzes", Context.MODE_PRIVATE)

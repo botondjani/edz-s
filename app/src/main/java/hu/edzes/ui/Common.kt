@@ -10,14 +10,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.Card
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
@@ -39,7 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import hu.edzes.dao
 import hu.edzes.data.Activity
@@ -51,7 +47,6 @@ import hu.edzes.model.Workout
 import hu.edzes.model.asCircuit
 import hu.edzes.model.canCircuit
 import hu.edzes.model.isCardio
-import hu.edzes.model.sportEmoji
 import hu.edzes.player.HeartRateMonitor
 import hu.edzes.prefs
 import hu.edzes.model.steps
@@ -65,6 +60,14 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.ui.draw.clip
+import hu.edzes.R
+import hu.edzes.model.targetZone
 
 val HU: Locale = Locale.forLanguageTag("hu-HU")
 private val DAY_FORMAT = DateTimeFormatter.ofPattern("MMM d., EEEE", HU)
@@ -122,59 +125,72 @@ fun rememberStarter(): (Workout, Long?) -> Unit {
 }
 
 @Composable
-fun Title(text: String) = Text(text, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(vertical = 8.dp))
+fun Title(text: String) = Text(text, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(top = 12.dp, bottom = 8.dp))
 
 @Composable
-fun Section(text: String) = Text(
-    text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
-    modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
-)
+fun Section(text: String) = Text(text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
 
-@OptIn(ExperimentalLayoutApi::class)
+/** Az edzés szerkezete oszlopokban: szélesség = hossz, magasság = intenzitás (célzóna). */
 @Composable
-fun PlannedCard(p: Planned, onStart: (Workout, Long?) -> Unit, showDate: Boolean = false) {
+fun WorkoutShape(workout: Workout, modifier: Modifier = Modifier, current: Int? = null) {
+    val steps = remember(workout) { workout.steps().filter { !it.manual } }
+    if (steps.size < 2) return
+    Row(modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        steps.forEachIndexed { i, s ->
+            val zone = if (s.rest) 1 else targetZone(s.info) ?: if (s.distanceM != null) 4 else 2
+            val seconds = s.durationS?.toFloat() ?: (s.distanceM!! * 0.36f)   // táv: 6:00/km-rel becsülve, csak a rajzhoz
+            Box(
+                Modifier.weight(seconds.coerceAtLeast(1f)).fillMaxHeight(0.2f + 0.16f * zone).clip(RoundedCornerShape(3.dp))
+                    .background(ZONE_COLORS[zone].copy(alpha = if (current != null && i < current) 0.35f else 1f)),
+            )
+        }
+    }
+}
+
+@Composable
+fun PlannedMenu(p: Planned, onStart: (Workout, Long?) -> Unit, workout: Workout) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val workout = remember(p.workoutJson) { p.workout() }
     var menu by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
-    fun save(new: Planned) { scope.launch { ctx.dao.update(new) } }
-
-    Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Column(Modifier.padding(start = 12.dp, top = 8.dp, bottom = 4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    if (showDate) Text(fmtDay(LocalDate.ofEpochDay(p.date)), style = MaterialTheme.typography.labelMedium)
-                    Text("${sportEmoji(p.sport)} ${p.title}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                }
-                Text(
-                    when (p.status) { DONE -> "✓ Kész"; SKIPPED -> "Kihagyva"; else -> "" },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (p.status == DONE) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                )
-                Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Műveletek") }
-                    DropdownMenu(menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem({ Text("Áthelyezés") }, onClick = { menu = false; moving = true })
-                        if (p.status != PLANNED)
-                            DropdownMenuItem({ Text("Visszaállítás") }, onClick = { menu = false; save(p.copy(status = PLANNED, activityId = null)) })
-                        DropdownMenuItem({ Text("Törlés") }, onClick = { menu = false; scope.launch { ctx.dao.deletePlanned(p.id) } })
-                    }
-                }
-            }
-            workout.notes?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-            workout.summary().forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
-            if (p.status == PLANNED) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                // Úszást a telefon nem tud mérni: azt az óra rögzíti, és a Health Connectből érkezik.
-                if (p.sport != "swim") TextButton(onClick = { onStart(workout, p.id) }) { Text("▶ Indítás") }
+    fun save(new: Planned) { menu = false; scope.launch { ctx.dao.update(new) } }
+    Box {
+        IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Műveletek") }
+        DropdownMenu(menu, onDismissRequest = { menu = false }) {
+            if (p.status == PLANNED) {
                 // Az egymás utáni, azonos sorozatszámú gyakorlatok körökben is mehetnek (A, B, C, A, B, C…).
-                if (workout.canCircuit()) TextButton(onClick = { onStart(workout.asCircuit(), p.id) }) { Text("▶ Körökben") }
-                TextButton(onClick = { save(p.copy(status = DONE)) }) { Text("Kész") }
-                TextButton(onClick = { save(p.copy(status = SKIPPED)) }) { Text("Kihagyom") }
-            }
+                if (workout.canCircuit()) DropdownMenuItem({ Text("Indítás körökben") }, onClick = { menu = false; onStart(workout.asCircuit(), p.id) })
+                DropdownMenuItem({ Text("Megjelölöm késznek") }, onClick = { save(p.copy(status = DONE)) })
+                DropdownMenuItem({ Text("Kihagyom") }, onClick = { save(p.copy(status = SKIPPED)) })
+            } else DropdownMenuItem({ Text("Visszaállítás") }, onClick = { save(p.copy(status = PLANNED, activityId = null)) })
+            DropdownMenuItem({ Text("Áthelyezés") }, onClick = { menu = false; moving = true })
+            DropdownMenuItem({ Text("Törlés") }, onClick = { menu = false; scope.launch { ctx.dao.deletePlanned(p.id) } })
         }
     }
     if (moving) DatePick(LocalDate.ofEpochDay(p.date), onDismiss = { moving = false }) { save(p.copy(date = it.toEpochDay())) }
+}
+
+@Composable
+fun PlannedCard(p: Planned, onStart: (Workout, Long?) -> Unit, showDate: Boolean = false) {
+    val workout = remember(p.workoutJson) { p.workout() }
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Row(Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            SportBadge(p.sport, filled = p.status == DONE)
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                val state = when (p.status) { DONE -> "Kész"; SKIPPED -> "Kihagyva"; else -> null }
+                listOfNotNull(if (showDate) fmtDay(LocalDate.ofEpochDay(p.date)) else null, state).takeIf { it.isNotEmpty() }?.let {
+                    Text(it.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)
+                }
+                Text(p.title, style = MaterialTheme.typography.titleMedium)
+                (workout.summary() + listOfNotNull(workout.notes)).forEach {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (p.status == PLANNED && p.sport != "swim")
+                IconButton(onClick = { onStart(workout, p.id) }) { Glyph(R.drawable.ic_play, "${p.title} indítása", tint = sportColor(p.sport)) }
+            PlannedMenu(p, onStart, workout)
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

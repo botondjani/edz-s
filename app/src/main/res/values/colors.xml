@@ -1,0 +1,14 @@
+<resources>
+    <color name="window_bg">#F1F4F7</color>
+    <color name="widget_bg">#FFFFFF</color>
+    <color name="widget_text">#11161C</color>
+    <color name="widget_muted">#5E6A77</color>
+    <color name="sport_run">#C63D12</color>
+    <color name="sport_bike">#1765C0</color>
+    <color name="sport_swim">#0A757B</color>
+    <color name="sport_strength">#6440CC</color>
+    <color name="sport_football">#1B7A3A</color>
+    <color name="sport_walk">#566F12</color>
+    <color name="sport_hiit">#7D5800</color>
+    <color name="sport_other">#45566A</color>
+</resources>

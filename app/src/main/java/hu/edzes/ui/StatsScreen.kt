@@ -20,7 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
@@ -32,24 +31,21 @@ import hu.edzes.model.monday
 import hu.edzes.model.trainingLoad
 import hu.edzes.model.trainingReport
 import hu.edzes.model.zoneSeconds
-import hu.edzes.prefs
+import hu.edzes.maxHr
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
 private const val WEEKS = 12
-private val SPORTS = listOf(
-    "run" to Color(0xFFEF6C00), "bike" to Color(0xFF1E88E5), "swim" to Color(0xFF00ACC1),
-    "walk" to Color(0xFF7CB342), "gym" to Color(0xFF8E24AA),
-)
+private val SPORTS = listOf("run" to "Futás", "bike" to "Kerékpár", "swim" to "Úszás", "football" to "Foci", "walk" to "Séta", "gym" to "Terem")
 
-private fun sportBucket(sport: String) = if (sport in setOf("run", "bike", "swim", "walk")) sport else "gym"
+private fun sportBucket(sport: String) = if (SPORTS.any { it.first == sport }) sport else "gym"
 
 @Composable
 fun StatsContent(activities: List<Activity>) {
     val ctx = LocalContext.current
-    val maxHr = ctx.prefs.getInt("max_hr", 0).takeIf { it > 0 }
+    val maxHr = ctx.maxHr
     val today = LocalDate.now()
     val firstWeek = today.monday().minusWeeks(WEEKS - 1L)
     val byWeek = (0 until WEEKS).map { w -> activities.filter { dayOfMs(it.startMs).monday() == firstWeek.plusWeeks(w.toLong()) } }
@@ -63,23 +59,21 @@ fun StatsContent(activities: List<Activity>) {
             "futás ${fmtKm(week.filter { it.sport == "run" }.sumOf { it.distanceM ?: 0.0 })} · terhelés ${week.sumOf { trainingLoad(it, maxHr) }.toInt()}",
     )
 
+    val colors = SPORTS.map { (s, _) -> sportColor(if (s == "gym") "strength" else s) }
     Section("Heti edzésidő (utolsó $WEEKS hét)")
-    StackedBars(byWeek.map { w -> SPORTS.map { (s, _) -> w.filter { sportBucket(it.sport) == s }.sumOf { it.durationS }.toFloat() } }, SPORTS.map { it.second })
-    Legend(listOf("Futás", "Kerékpár", "Úszás", "Séta", "Terem").mapIndexed { i, l -> SPORTS[i].second to l })
+    StackedBars(byWeek.map { w -> SPORTS.map { (s, _) -> w.filter { sportBucket(it.sport) == s }.sumOf { it.durationS }.toFloat() } }, colors)
+    Legend(SPORTS.mapIndexed { i, (_, label) -> colors[i] to label })
     Text("Legtöbb: ${fmtClock(byWeek.maxOf { w -> w.sumOf { it.durationS } }.toLong())} / hét", style = MaterialTheme.typography.bodySmall)
 
     Section("Heti idő pulzuszónánként")
-    if (maxHr == null) Text("Add meg a max pulzusodat a Beállításokban, és megjelennek a zónaidők.", style = MaterialTheme.typography.bodyMedium)
-    else {
-        val zones = byWeek.map { w ->
-            val sum = IntArray(6)
-            w.forEach { a -> zoneSeconds(a.hrHist, maxHr)?.forEachIndexed { z, s -> sum[z] += s } }
-            (1..5).map { sum[it].toFloat() }
-        }
-        if (zones.all { it.sum() == 0f }) Text("Még nincs részletes pulzusadat (élő pulzussal mért vagy Health Connectből átvett edzés kell hozzá).", style = MaterialTheme.typography.bodyMedium)
-        StackedBars(zones, ZONE_COLORS.drop(1))
-        Legend((1..5).map { ZONE_COLORS[it] to "Z$it" })
+    val zones = byWeek.map { w ->
+        val sum = IntArray(6)
+        w.forEach { a -> zoneSeconds(a.hrHist, maxHr)?.forEachIndexed { z, s -> sum[z] += s } }
+        (1..5).map { sum[it].toFloat() }
     }
+    if (zones.all { it.sum() == 0f }) Text("Még nincs részletes pulzusadat (élő pulzussal mért vagy Health Connectből átvett edzés kell hozzá).", style = MaterialTheme.typography.bodyMedium)
+    StackedBars(zones, ZONE_COLORS.drop(1))
+    Legend((1..5).map { ZONE_COLORS[it] to "Z$it" })
 
     Section("Edzettség és fáradtság")
     // 180 napra visszamenőleg számolunk, hogy a görbe eleje ne nulláról induljon; az utolsó 12 hét látszik.
@@ -134,7 +128,7 @@ suspend fun buildReport(ctx: Context, weeks: Int): String {
     val dao = ctx.dao
     return trainingReport(
         dao.activitiesSince(0), dao.allSetLogs().groupBy { it.activityId }, dao.allPlanned(),
-        ctx.prefs.getInt("max_hr", 0).takeIf { it > 0 }, LocalDate.now(), weeks,
+        ctx.maxHr, LocalDate.now(), weeks, dao.allFeedback().associateBy { it.activityId },
     )
 }
 

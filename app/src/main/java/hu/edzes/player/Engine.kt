@@ -3,7 +3,7 @@ package hu.edzes.player
 import hu.edzes.model.Step
 
 /** Az edzéslejátszó állapotgépe. Tiszta logika: az időt és a távot kívülről kapja. */
-class Engine(steps: List<Step>) {
+class Engine(steps: List<Step>, index: Int = 0, stepMs: Long = 0, totalMs: Long = 0, stepDistM: Double = 0.0) {
     sealed interface Event {
         data class Started(val step: Step) : Event
         /** ms / distM: a lépésen ténylegesen töltött idő és megtett táv. */
@@ -14,10 +14,10 @@ class Engine(steps: List<Step>) {
 
     private val list = steps.toMutableList()
     val steps: List<Step> get() = list
-    var index = 0; private set
-    var stepMs = 0L; private set
-    var totalMs = 0L; private set
-    var stepDistM = 0.0; private set
+    var index = index; private set
+    var stepMs = stepMs; private set
+    var totalMs = totalMs; private set
+    var stepDistM = stepDistM; private set
     var paused = false
 
     val current get() = list.getOrNull(index)

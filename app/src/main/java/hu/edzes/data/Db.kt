@@ -9,6 +9,7 @@ import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Update
+import androidx.room.Upsert
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
@@ -39,6 +40,7 @@ data class Planned(
     val workoutJson: String,
     val status: String = PLANNED,
     val activityId: Long? = null,
+    val extId: String? = null,    // az Életem táblázat sorának azonosítója, ha onnan jött
 )
 
 @Serializable
@@ -72,6 +74,17 @@ data class SetLog(
     val durationS: Int? = null,
     val distanceM: Double? = null,     // kardió részidőknél a szakaszon megtett táv
     val strava: String? = null,        // a terv által megadott Strava gyakorlatazonosító
+    val startMs: Long? = null,         // a szakasz kezdete és vége (óra szerinti idő), a Strava-körökhöz
+    val endMs: Long? = null,
+)
+
+/** Edzés utáni visszajelzés. Külön tábla, hogy a közben futó szinkron ne írhassa felül. */
+@Serializable
+@Entity
+data class Feedback(
+    @PrimaryKey val activityId: Long,
+    val difficulty: Int,               // 1 (nagyon könnyű) – 5 (nagyon nehéz)
+    val note: String? = null,
 )
 
 @Serializable
@@ -81,6 +94,7 @@ data class Backup(
     val activities: List<Activity>,
     val setLogs: List<SetLog>,
     val templates: List<hu.edzes.model.Workout> = emptyList(),
+    val feedback: List<Feedback> = emptyList(),
 )
 
 @Dao
@@ -110,12 +124,17 @@ interface EdzesDao {
     @Query("DELETE FROM Activity WHERE id = :id") suspend fun deleteActivityRow(id: Long)
 
     @Transaction
-    suspend fun deleteActivity(id: Long) { unlinkActivity(id); deleteSetLogs(id); deleteActivityRow(id) }
+    suspend fun deleteActivity(id: Long) { unlinkActivity(id); deleteSetLogs(id); deleteFeedback(id); deleteActivityRow(id) }
 
     @Query("SELECT * FROM SetLog WHERE activityId = :activityId ORDER BY id") suspend fun setLogs(activityId: Long): List<SetLog>
     @Query("SELECT * FROM SetLog WHERE exercise = :exercise AND reps IS NOT NULL ORDER BY id DESC LIMIT 1") suspend fun lastSet(exercise: String): SetLog?
     @Insert suspend fun insertSetLogs(list: List<SetLog>)
     @Query("DELETE FROM SetLog WHERE activityId = :activityId") suspend fun deleteSetLogs(activityId: Long)
+
+    @Upsert suspend fun save(f: Feedback)
+    @Query("SELECT * FROM Feedback WHERE activityId = :activityId") fun feedback(activityId: Long): Flow<Feedback?>
+    @Query("SELECT * FROM Feedback") suspend fun allFeedback(): List<Feedback>
+    @Query("DELETE FROM Feedback WHERE activityId = :activityId") suspend fun deleteFeedback(activityId: Long)
 
     // Mentés / visszaállítás
     @Query("SELECT * FROM Program") suspend fun allPrograms(): List<Program>
@@ -123,21 +142,23 @@ interface EdzesDao {
     @Query("SELECT * FROM SetLog") suspend fun allSetLogs(): List<SetLog>
     @Insert suspend fun insertPrograms(list: List<Program>)
     @Insert suspend fun insertActivities(list: List<Activity>)
+    @Insert suspend fun insertFeedback(list: List<Feedback>)
     @Query("DELETE FROM Program") suspend fun clearPrograms()
     @Query("DELETE FROM Planned") suspend fun clearPlanned()
     @Query("DELETE FROM Activity") suspend fun clearActivities()
     @Query("DELETE FROM SetLog") suspend fun clearSetLogs()
+    @Query("DELETE FROM Feedback") suspend fun clearFeedback()
 
-    suspend fun backup() = Backup(allPrograms(), allPlanned(), activitiesSince(0), allSetLogs())
+    suspend fun backup() = Backup(allPrograms(), allPlanned(), activitiesSince(0), allSetLogs(), feedback = allFeedback())
 
     @Transaction
     suspend fun restore(b: Backup) {
-        clearPrograms(); clearPlanned(); clearActivities(); clearSetLogs()
-        insertPrograms(b.programs); insertPlanned(b.planned); insertActivities(b.activities); insertSetLogs(b.setLogs)
+        clearPrograms(); clearPlanned(); clearActivities(); clearSetLogs(); clearFeedback()
+        insertPrograms(b.programs); insertPlanned(b.planned); insertActivities(b.activities); insertSetLogs(b.setLogs); insertFeedback(b.feedback)
     }
 }
 
-@Database(entities = [Program::class, Planned::class, Activity::class, SetLog::class], version = 4, exportSchema = false)
+@Database(entities = [Program::class, Planned::class, Activity::class, SetLog::class, Feedback::class], version = 5, exportSchema = false)
 abstract class EdzesDb : RoomDatabase() {
     abstract fun dao(): EdzesDao
 
@@ -151,6 +172,14 @@ abstract class EdzesDb : RoomDatabase() {
         val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) = db.execSQL("ALTER TABLE SetLog ADD COLUMN strava TEXT")
         }
-        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE Planned ADD COLUMN extId TEXT")
+                db.execSQL("ALTER TABLE SetLog ADD COLUMN startMs INTEGER")
+                db.execSQL("ALTER TABLE SetLog ADD COLUMN endMs INTEGER")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `Feedback` (`activityId` INTEGER NOT NULL, `difficulty` INTEGER NOT NULL, `note` TEXT, PRIMARY KEY(`activityId`))")
+            }
+        }
+        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
     }
 }

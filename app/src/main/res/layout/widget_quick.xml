@@ -1,0 +1,12 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:gravity="center" android:orientation="vertical" android:padding="8dp">
+    <LinearLayout android:id="@+id/days" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:baselineAligned="false" android:orientation="horizontal">
+        <include layout="@layout/widget_cell_large" />
+        <include layout="@layout/widget_cell_large" />
+        <include layout="@layout/widget_cell_large" />
+        <include layout="@layout/widget_cell_large" />
+    </LinearLayout>
+</LinearLayout>

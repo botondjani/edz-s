@@ -37,6 +37,10 @@ class MigrationTest {
                 listOf(SetLog(1, 1, "Guggolás", 5, 100.0), SetLog(2, 1, "Gyors", durationS = 90, distanceM = 400.0)),
                 dao.setLogs(1),
             )
+            dao.save(hu.edzes.data.Feedback(1, 3, "ok"))
+            assertEquals(listOf(hu.edzes.data.Feedback(1, 3, "ok")), dao.allFeedback())
+            dao.insertPlanned(listOf(hu.edzes.data.Planned(programId = null, date = 1, title = "T", sport = "run", workoutJson = "{}", extId = "x")))
+            assertEquals("x", dao.allPlanned().single().extId)
             val a = hu.edzes.data.Activity(source = "app", sport = "run", title = "F", startMs = 1, durationS = 2, hrHist = "140:60")
             assertEquals(a.copy(id = 1), dao.activity(dao.insert(a)))
         }

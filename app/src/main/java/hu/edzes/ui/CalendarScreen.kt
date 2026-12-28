@@ -54,7 +54,7 @@ fun CalendarScreen() {
     val activitiesByDay = activities.groupBy { dayOf(it.startMs) }
     val today = LocalDate.now()
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { month = month.minusMonths(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Előző hónap") }
             Text(month.format(MONTH_FORMAT), Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge)
@@ -74,7 +74,7 @@ fun CalendarScreen() {
                 val plans = plannedByDay[date].orEmpty()
                 Column(
                     Modifier.weight(1f).aspectRatio(1f).padding(2.dp).clip(RoundedCornerShape(8.dp))
-                        .background(if (date == selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface)
+                        .background(if (date == selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background)
                         .clickable { selected = date },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
@@ -83,15 +83,9 @@ fun CalendarScreen() {
                         color = if (date == today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        plans.take(3).forEach {
-                            Dot(when (it.status) {
-                                DONE -> MaterialTheme.colorScheme.primary
-                                SKIPPED -> MaterialTheme.colorScheme.outlineVariant
-                                else -> MaterialTheme.colorScheme.tertiary
-                            })
-                        }
-                        // Terv nélküli edzés
-                        if (plans.none { it.status == DONE } && date in activitiesByDay) Dot(MaterialTheme.colorScheme.secondary)
+                        // A sport színe; teli = kész, halvány = még hátravan.
+                        plans.filter { it.status != SKIPPED && it.status != DONE }.take(2).forEach { Dot(sportColor(it.sport).copy(alpha = 0.4f)) }
+                        activitiesByDay[date].orEmpty().take(3).forEach { Dot(sportColor(it.sport)) }
                     }
                 }
             }

@@ -27,7 +27,17 @@ jobs:
           fi
       - env:
           EDZES_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-        run: ./gradlew testDebugUnitTest assembleRelease
+        run: ./gradlew testDebugUnitTest assembleRelease --continue
+      # Fejlesztői ágon a képernyőképek, a tesztjelentés és az APK egy eldobható ágra is felkerülnek.
+      - if: always() && startsWith(github.ref, 'refs/heads/claude/')
+        run: |
+          mkdir out && cd out
+          cp ../app/build/outputs/roborazzi/*.png . || true
+          cp ../app/build/test-results/testDebugUnitTest/*.xml . || true
+          cp ../app/build/outputs/apk/release/app-release.apk edzes.apk || true
+          git init -q -b proba && git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -q --allow-empty -m "$GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" proba
       - run: mv app/build/outputs/apk/release/app-release.apk edzes.apk
       - uses: actions/upload-artifact@v4
         with:

@@ -44,7 +44,7 @@ fun ProgramSpec.dates(startMonday: LocalDate): List<Pair<LocalDate, Workout>> =
 
 object ProgramParser {
     const val FORMAT = "edzes-program/v1"
-    val SPORTS = listOf("run", "bike", "swim", "strength", "hiit", "walk", "other")
+    val SPORTS = listOf("run", "bike", "swim", "strength", "hiit", "walk", "football", "other")
     private val WEEKDAYS = listOf("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")
 
     class Result(val program: ProgramSpec?, val errors: List<String>)
@@ -70,6 +70,9 @@ object ProgramParser {
         val weeks = maxOf(v.int(root, "program", "weeks", required = false, min = 1) ?: 1, days.maxOf { it.week })
         return Result(ProgramSpec(name, weeks, days), emptyList())
     }
+
+    /** Egyetlen edzés beolvasása (a táblázat egy sora); null, ha hibás. */
+    fun workout(o: JsonObject): Workout? = Validator().let { v -> v.workout(o, "workout").takeIf { v.errors.isEmpty() } }
 
     private class Validator {
         val errors = mutableListOf<String>()
@@ -112,7 +115,7 @@ object ProgramParser {
             return if (week != null && weekday > 0 && workout != null) DaySpec(week, weekday, workout) else null
         }
 
-        private fun workout(o: JsonObject, path: String): Workout? {
+        fun workout(o: JsonObject, path: String): Workout? {
             val title = str(o, path, "title")
             val sport = str(o, path, "sport")?.lowercase()
             if (sport != null && sport !in SPORTS) errors += "$path.sport: ${SPORTS.joinToString("/")} egyike kell, de \"$sport\" van"
@@ -222,7 +225,8 @@ private fun Block.length() = durationS?.let(::fmtSecs) ?: fmtMeters(distanceM ?:
 private fun Block.targetText() = target?.let { " · $it" } ?: ""
 private fun Block.restText() = if (restS > 0) ", pihenő ${fmtSecs(restS)}" else ""
 
-/** A lejátszó egy lépése. Ha nincs időtartam és táv, a felhasználó lépteti (súlyzós sorozat). */
+/** A lejátszó egy lépése (a félbemaradt edzés mentéséhez szerializálható). Ha nincs időtartam és táv, a felhasználó lépteti (súlyzós sorozat). */
+@Serializable
 data class Step(
     val title: String,
     val info: String = "",
@@ -337,7 +341,7 @@ const val CLAUDE_PROMPT = """Készíts edzésprogramot az alábbi JSON formátum
 }
 
 Szabályok:
-- sport: run | bike | swim | strength | hiit | walk | other
+- sport: run | bike | swim | strength | hiit | walk | football | other
 - weekday: MON | TUE | WED | THU | FRI | SAT | SUN; week: 1-től számozva. Minden hét minden edzését írd ki külön (a progresszióval együtt).
 - Blokktípusok: sets (exercise, sets, reps, opcionális weight_kg és rest_s), timed (exercise, duration_s, opcionális sets és rest_s), interval (name, work_s VAGY work_m, rest_s, rounds, opcionális target), segment (name, és duration_s VAGY distance_m, opcionális target), repeat (times, blocks, opcionális rest_s = pihenő a körök között).
 - Köredzés (A, B, C, majd újra A, B, C): repeat blokk, times = a körök száma, benne minden gyakorlat "sets": 1. A sets blokk "sets" > 1 értéke azt jelenti, hogy az összes sorozat egymás után megy, mielőtt a következő gyakorlat jön.

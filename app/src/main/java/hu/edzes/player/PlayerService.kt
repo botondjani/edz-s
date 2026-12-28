@@ -11,6 +11,8 @@ import android.content.pm.ServiceInfo
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Build
@@ -22,6 +24,7 @@ import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -37,14 +40,20 @@ import hu.edzes.model.Workout
 import hu.edzes.model.fmtMeters
 import hu.edzes.model.fmtSecs
 import hu.edzes.model.Splits
-import hu.edzes.model.ZoneCoach
+import hu.edzes.model.Coach
+import hu.edzes.model.Drift
+import hu.edzes.model.drift
+import hu.edzes.model.targetPace
 import hu.edzes.model.hrHistogram
 import hu.edzes.model.isCardio
 import hu.edzes.model.targetZone
 import hu.edzes.model.zoneOf
 import hu.edzes.model.steps
 import hu.edzes.prefs
+import hu.edzes.data.Session
+import hu.edzes.data.Sessions
 import hu.edzes.data.Tracks
+import hu.edzes.maxHr
 import hu.edzes.sync.Sync
 import hu.edzes.sync.SyncWorker
 import hu.edzes.sync.TrackPoint
@@ -73,6 +82,8 @@ data class PlayerState(
     val remainingS: Long? = null,    // hátralévő idő, ha minden hátralévő lépés időre megy
     val zone: Int? = null,           // a pillanatnyi pulzuszóna, ha van max pulzus beállítva
     val targetZone: Int? = null,     // az aktuális lépés (vagy az egész edzés) célzónája
+    val targetPace: IntRange? = null,   // céltempó, mp/km
+    val drift: Drift? = null,        // pillanatnyi eltérés a céltól (a képernyőnek; a hang csak tartósnál szól)
     val hrStatus: String? = null,    // a pulzusmérő kapcsolatának állapota (null = élő pulzus kikapcsolva)
     val splits: List<Int> = emptyList(),   // kilométerenkénti (kerékpárnál 5 km-es) részidők, mp
     val splitM: Int = 1000,
@@ -83,9 +94,14 @@ object Player {
     val state = MutableStateFlow<PlayerState?>(null)
     internal var pending: Pair<Workout, Long?>? = null
     internal var service: PlayerService? = null
+    /** A következő indítás a félbemaradt edzést folytassa. */
+    internal var restore = false
+    /** A most befejezett edzés azonosítója: erre kérünk visszajelzést. */
+    val finished = MutableStateFlow<Long?>(null)
 
     fun start(ctx: Context, workout: Workout, plannedId: Long?) {
         if (state.value != null) return
+        finished.value = null
         pending = workout to plannedId
         ContextCompat.startForegroundService(ctx, Intent(ctx, PlayerService::class.java))
     }
@@ -120,6 +136,12 @@ class PlayerService : Service() {
     private var gps = false
     private var totalDistM = 0.0
     private val track = mutableListOf<TrackPoint>()
+    private var savedPoints = 0      // ennyi pont és pulzusminta van már lemezen
+    private var savedHr = 0
+    private var savedAtMs = 0L
+    private var stepStartMs = 0L     // az aktuális lépés kezdete óra szerint
+    private val splitEnds = mutableListOf<Long>()
+    private var finishing = false
     private val recent = ArrayDeque<Pair<Long, Double>>()   // (edzésidő ms, össztáv m) a tempóhoz
     private lateinit var splits: Splits
     private var hrStatus: String? = null
@@ -128,26 +150,36 @@ class PlayerService : Service() {
     private var hrMonitor: HeartRateMonitor? = null
     private var heartRate: Int? = null
     private var heartRateAtMs = 0L
-    private var hrSum = 0L
-    private var hrCount = 0
+    private var hrLostSaid = false
+    private var speaking = 0
+    private val focus by lazy {
+        AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(VOICE).build()
+    }
     private var lastHrPointMs = 0L
     private val hrSamples = mutableListOf<Pair<Long, Int>>()
-    private val coach = ZoneCoach()
-    private val maxHr get() = prefs.getInt("max_hr", 0).takeIf { it > 0 }
+    private val coach = Coach()
 
-    /** Az aktuális lépés célzónája; szakaszok nélküli edzésnél az edzés céljából. Pihenőnél nincs. */
-    private fun targetZone(): Int? = engine.current.let { step ->
+    /** Az aktuális lépés célja; szakaszok nélküli edzésnél az edzésé. Pihenőnél nincs. */
+    private fun target(): String? = engine.current.let { step ->
         when {
-            step == null -> targetZone(workout.target).takeIf { engine.steps.isEmpty() }
+            step == null -> workout.target.takeIf { engine.steps.isEmpty() }
             step.rest -> null
-            else -> targetZone(step.info)
+            else -> step.info
         }
+    }
+
+    private fun driftNow(): Drift? {
+        val t = target()
+        return drift(zoneNow(), targetZone(t), pace(), targetPace(t).takeIf { workout.sport != "bike" })
     }
 
     private val ticker = object : Runnable {
         override fun run() {
             val now = SystemClock.elapsedRealtime()
-            if (now - heartRateAtMs > 15_000) heartRate = null
+            if (heartRate != null && now - heartRateAtMs > 15_000) {
+                heartRate = null
+                if (!hrLostSaid) { hrLostSaid = true; say("Elveszett a pulzus, a felvétel megy tovább", flush = false) }
+            }
             // GPS nélküli edzésnél (pl. konditerem) a pulzust 5 mp-enként külön pontként tesszük el.
             if (!gps && heartRate != null && !engine.paused && now - lastHrPointMs >= 5000) {
                 lastHrPointMs = now
@@ -155,6 +187,8 @@ class PlayerService : Service() {
             }
             handle(engine.tick(now - lastTick))
             lastTick = now
+            if (!engine.paused) coach.check(now, if (engine.current == null) engine.totalMs else engine.stepMs, driftNow())?.let { say(it, flush = false) }
+            if (!finishing && now - savedAtMs >= 10_000) { savedAtMs = now; saveSession() }
             if (hrEvery && engine.totalMs >= nextHrSayMs) {
                 nextHrSayMs += HR_SAY_MS
                 heartRate?.let { say("Pulzus $it" + (zoneNow()?.let { z -> ", zóna $z" } ?: ""), flush = false) }
@@ -175,11 +209,14 @@ class PlayerService : Service() {
         totalDistM += d
         recent += engine.totalMs to totalDistM
         while (recent.size > 2 && engine.totalMs - recent.first().first > 30_000) recent.removeFirst()
-        splits.update(totalDistM, engine.totalMs)?.let(::announceSplit)
+        splits.update(totalDistM, engine.totalMs)?.let {
+            splitEnds += System.currentTimeMillis()
+            if (prefs.getBoolean("say_splits", false)) announceSplit(it)
+        }
         handle(engine.addDistance(d.toDouble()))
     }
 
-    private fun zoneNow() = heartRate?.let { hr -> maxHr?.let { zoneOf(hr, it) } }
+    private fun zoneNow() = heartRate?.let { zoneOf(it, maxHr) }
 
     /** Részidő bemondása: futásnál a kilométer ideje és az átlagtempó, kerékpárnál a szakasz ideje és az átlagsebesség. */
     private fun announceSplit(seconds: Int) {
@@ -198,12 +235,24 @@ class PlayerService : Service() {
         Player.pending = null
         workout = w
         plannedId = pid
-        engine = Engine(w.steps())
-        startWallMs = System.currentTimeMillis()
+        val old = if (Player.restore) Sessions.load(this) else null
+        Player.restore = false
+        engine = old?.run { Engine(steps, index, stepMs, totalMs, stepDistM) } ?: Engine(w.steps())
+        startWallMs = old?.startMs ?: System.currentTimeMillis()
+        stepStartMs = old?.stepStartMs ?: startWallMs
         lastTick = SystemClock.elapsedRealtime()
         Player.service = this
 
-        splits = Splits(if (w.sport == "bike") 5000 else 1000)
+        splits = Splits(if (w.sport == "bike") 5000 else 1000, old?.splits.orEmpty(), old?.splitsMs ?: 0L)
+        if (old == null) keepLeftover() else {
+            log += old.log
+            totalDistM = old.totalDistM
+            splitEnds += old.splitEnds
+            track += Sessions.points(this)
+            hrSamples += Sessions.heartRates(this).mapNotNull { p -> p.hr?.let { p.timeMs to it } }
+            savedPoints = track.size
+            savedHr = hrSamples.size
+        }
         hrEvery = prefs.getBoolean("hr_every", false)
         val liveHr = prefs.getBoolean("live_hr", true)
         val wantsGps = (isCardio(w.sport) || engine.steps.any { it.distanceM != null }) &&
@@ -218,14 +267,7 @@ class PlayerService : Service() {
         if (liveHr) hrMonitor = HeartRateMonitor(this, onStatus = { hrStatus = it; publish() }) { bpm ->
             heartRate = bpm
             heartRateAtMs = SystemClock.elapsedRealtime()
-            if (!engine.paused) {
-                hrSum += bpm; hrCount++
-                hrSamples += System.currentTimeMillis() to bpm
-                val max = maxHr
-                if (max != null) coach.check(
-                    SystemClock.elapsedRealtime(), if (engine.current == null) engine.totalMs else engine.stepMs, zoneOf(bpm, max), targetZone(),
-                )?.let { say(it, flush = false) }
-            }
+            if (!engine.paused) hrSamples += System.currentTimeMillis() to bpm
         }.also { it.start() }
 
         wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "edzes:player")
@@ -233,6 +275,13 @@ class PlayerService : Service() {
         tone = runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 100) }.getOrNull()
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
+                tts?.setAudioAttributes(VOICE)
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(id: String?) {}
+                    override fun onDone(id: String?) = spoken()
+                    override fun onStop(id: String?, interrupted: Boolean) = spoken()
+                    @Deprecated("Deprecated in Java") override fun onError(id: String?) = spoken()
+                })
                 ttsReady = tts?.setLanguage(Locale.forLanguageTag("hu-HU")) != TextToSpeech.LANG_NOT_SUPPORTED
                 engine.current?.let(::announce)
             }
@@ -240,6 +289,17 @@ class PlayerService : Service() {
         handler.post(ticker)
         publish()
         return START_NOT_STICKY
+    }
+
+    /** Új edzés indul, de maradt egy félbeszakadt: azt elmentjük, nem dobjuk el. */
+    private fun keepLeftover() {
+        val ctx = applicationContext
+        Sessions.load(this)?.let { s ->
+            val points = Sessions.points(this)
+            val hr = Sessions.heartRates(this).mapNotNull { p -> p.hr?.let { p.timeMs to it } }
+            ctx.app.scope.launch { store(ctx, s, points, hr) }
+        }
+        Sessions.clear(this)
     }
 
     @SuppressLint("MissingPermission")
@@ -252,11 +312,12 @@ class PlayerService : Service() {
 
     fun handle(events: List<Engine.Event>) {
         for (e in events) when (e) {
-            is Engine.Event.Started -> { signal(long = true); announce(e.step) }
+            is Engine.Event.Started -> { stepStartMs = System.currentTimeMillis(); signal(long = true); announce(e.step) }
             is Engine.Event.Done -> when {
                 // Kardió részidő: a szakasz tényleges ideje és (GPS-szel) távja.
                 isCardio(workout.sport) -> if (!e.step.rest && e.ms >= 5000)
-                    log += SetLog(activityId = 0, exercise = e.step.title, durationS = (e.ms / 1000).toInt(), distanceM = e.distM.takeIf { gps })
+                    log += SetLog(activityId = 0, exercise = e.step.title, durationS = (e.ms / 1000).toInt(), distanceM = e.distM.takeIf { gps },
+                        startMs = stepStartMs, endMs = System.currentTimeMillis())
                 // Időre végzett gyakorlat (pl. plank) naplózása, ha végigment.
                 e.completed && e.step.exercise != null && e.step.durationS != null ->
                     log += SetLog(activityId = 0, exercise = e.step.exercise, durationS = e.step.durationS, strava = e.step.strava)
@@ -272,7 +333,7 @@ class PlayerService : Service() {
             workout, engine.index, engine.steps.size, engine.current, engine.next,
             engine.stepMs, engine.totalMs, engine.stepDistM, engine.paused, gps,
             totalDistM, pace(), heartRate, engine.remainingMs()?.let { (it + 999) / 1000 },
-            zoneNow(), targetZone(), hrStatus, splits.times.toList(), splits.splitM,
+            zoneNow(), targetZone(target()), targetPace(target()), driftNow(), hrStatus, splits.times.toList(), splits.splitM,
         )
         if (shownStep != engine.index) {
             shownStep = engine.index
@@ -309,7 +370,28 @@ class PlayerService : Service() {
     private fun say(text: String, flush: Boolean = true) {
         if (!ttsReady || !prefs.getBoolean("voice", true)) return
         val spoken = text.replace(Regex("\\bmp\\b"), "másodperc").replace("ism.", "ismétlés")
-        tts?.speak(spoken, if (flush) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "step")
+        // Amíg beszélünk, a zene vagy podcast halkul; az utolsó mondat után visszahangosodik.
+        getSystemService(AudioManager::class.java).requestAudioFocus(focus)
+        speaking++
+        if (tts?.speak(spoken, if (flush) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "step") != TextToSpeech.SUCCESS) spoken()
+    }
+
+    /** Egy mondat véget ért (vagy félbeszakadt); a TTS háttérszálról hívja. */
+    private fun spoken() {
+        handler.post { if (--speaking <= 0) { speaking = 0; getSystemService(AudioManager::class.java).abandonAudioFocusRequest(focus) } }
+    }
+
+    private fun saveSession(): Session {
+        val s = Session(
+            workout, plannedId, startWallMs, System.currentTimeMillis(), engine.steps, engine.index, engine.stepMs, engine.totalMs,
+            engine.stepDistM, stepStartMs, totalDistM, gps, log.toList(), splits.times.toList(), splits.lastMs, splitEnds.toList(),
+        )
+        val points = track.drop(savedPoints)
+        val hr = hrSamples.drop(savedHr).map { (ms, bpm) -> TrackPoint(ms, hr = bpm) }
+        savedPoints = track.size
+        savedHr = hrSamples.size
+        runCatching { Sessions.save(this, s, points, hr) }
+        return s
     }
 
     private fun signal(long: Boolean) {
@@ -318,35 +400,22 @@ class PlayerService : Service() {
     }
 
     fun finish(save: Boolean) {
-        val durationS = (engine.totalMs / 1000).toInt()
-        val w = workout
-        val pid = plannedId
-        val start = startWallMs
-        // Kilométerenkénti részidők (és a le nem zárt utolsó szakasz) a naplóba, a Strava-leíráshoz és a részletekhez.
-        val splitLogs = if (!isCardio(workout.sport) || !gps) emptyList() else
-            splits.times.map { SetLog(activityId = 0, exercise = SPLIT, durationS = it, distanceM = splits.splitM.toDouble()) } +
-                listOfNotNull(splits.rest(totalDistM, engine.totalMs)?.let { (m, s) -> SetLog(activityId = 0, exercise = SPLIT, durationS = s, distanceM = m) })
-        val logs = log.toList() + splitLogs
-        val ctx = applicationContext
-        val distance = totalDistM.takeIf { it > 0 }
-        val avgHr = if (hrCount > 0) (hrSum / hrCount).toInt() else null
+        if (finishing) return
+        finishing = true
+        val s = saveSession()
         val points = track.toList()
-        val hist = hrHistogram(hrSamples)
+        val hr = hrSamples.toList()
+        val ctx = applicationContext
         if (save) ctx.app.scope.launch {
-            val dao = ctx.dao
-            val id = dao.insert(
-                Activity(source = "app", sport = w.sport, title = w.title, startMs = start, durationS = durationS, distanceM = distance, avgHr = avgHr, hrHist = hist)
-            )
-            dao.insertSetLogs(logs.map { it.copy(activityId = id) })
-            Tracks.write(ctx, id, points)
-            pid?.let { dao.plannedById(it) }?.let { dao.update(it.copy(status = DONE, activityId = id)) }
+            Player.finished.value = store(ctx, s, points, hr)
+            Sessions.clear(ctx)   // csak a biztos mentés után töröljük a félkész állapotot
             Sync.run(ctx)
             // Az óra pulzusadata később ér a Health Connectbe: fél óra múlva újra szinkronizálunk (ekkor megy fel a Stravára).
             WorkManager.getInstance(ctx).enqueueUniqueWork(
                 "sync-after-workout", ExistingWorkPolicy.REPLACE,
                 OneTimeWorkRequestBuilder<SyncWorker>().setInitialDelay(35, TimeUnit.MINUTES).build(),
             )
-        }
+        } else Sessions.clear(ctx)
         stopSelf()
     }
 
@@ -355,6 +424,7 @@ class PlayerService : Service() {
         if (gps) getSystemService(LocationManager::class.java).removeUpdates(locationListener)
         hrMonitor?.stop()
         tts?.shutdown()
+        getSystemService(AudioManager::class.java).abandonAudioFocusRequest(focus)
         tone?.release()
         wakeLock?.takeIf { it.isHeld }?.release()
         if (Player.service === this) { Player.service = null; Player.state.value = null }
@@ -364,7 +434,33 @@ class PlayerService : Service() {
     companion object {
         const val NOTIFICATION_ID = 1
         const val SPLIT = "Kilométer"
+        private val VOICE = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
         private const val HR_SAY_MS = 150_000L
         private val LAST_ROUND = Regex("(\\d+)/(\\d+)\\. kör(?!.*kör)")
     }
+}
+
+/** Befejezett (vagy félbeszakadt) edzés mentése az adatbázisba; az új edzés azonosítóját adja vissza. */
+suspend fun store(ctx: Context, s: Session, points: List<TrackPoint>, hr: List<Pair<Long, Int>>): Long {
+    val dao = ctx.dao
+    val cardio = isCardio(s.workout.sport)
+    val splits = Splits(if (s.workout.sport == "bike") 5000 else 1000, s.splits, s.splitsMs)
+    val starts = listOf(s.startMs) + s.splitEnds
+    // Kilométerenkénti részidők (és a le nem zárt utolsó szakasz) a naplóba, a Strava-leíráshoz és a részletekhez.
+    val splitLogs = if (!cardio || !s.gps) emptyList() else s.splits.mapIndexed { i, sec ->
+        SetLog(activityId = 0, exercise = PlayerService.SPLIT, durationS = sec, distanceM = splits.splitM.toDouble(), startMs = starts[i], endMs = s.splitEnds[i])
+    } + listOfNotNull(splits.rest(s.totalDistM, s.totalMs)?.let { (m, sec) ->
+        SetLog(activityId = 0, exercise = PlayerService.SPLIT, durationS = sec, distanceM = m, startMs = starts.last(), endMs = s.savedMs)
+    })
+    val id = dao.insert(
+        Activity(
+            source = "app", sport = s.workout.sport, title = s.workout.title, startMs = s.startMs, durationS = (s.totalMs / 1000).toInt(),
+            distanceM = s.totalDistM.takeIf { it > 0 }, avgHr = hr.takeIf { it.isNotEmpty() }?.map { it.second }?.average()?.toInt(), hrHist = hrHistogram(hr),
+        )
+    )
+    dao.insertSetLogs((s.log + splitLogs).map { it.copy(activityId = id) })
+    Tracks.write(ctx, id, points)
+    s.plannedId?.let { dao.plannedById(it) }?.let { dao.update(it.copy(status = DONE, activityId = id)) }
+    return id
 }

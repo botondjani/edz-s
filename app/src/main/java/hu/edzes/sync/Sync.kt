@@ -19,6 +19,7 @@ import hu.edzes.model.isCardio
 import hu.edzes.model.hrHistogram
 import hu.edzes.model.sportGroup
 import hu.edzes.model.sportName
+import hu.edzes.player.PlayerService
 import hu.edzes.prefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,8 +31,16 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
-fun overlaps(aStartMs: Long, aDurS: Int, bStartMs: Long, bDurS: Int): Boolean =
-    aStartMs < bStartMs + maxOf(bDurS, 60) * 1000L && bStartMs < aStartMs + maxOf(aDurS, 60) * 1000L
+/** Ugyanaz az edzés-e: a közös idő legalább a rövidebbik fele (az egymás után érő edzések nem számítanak annak). */
+fun overlaps(aStartMs: Long, aDurS: Int, bStartMs: Long, bDurS: Int): Boolean {
+    val a = maxOf(aDurS, 60) * 1000L
+    val b = maxOf(bDurS, 60) * 1000L
+    val common = minOf(aStartMs + a, bStartMs + b) - maxOf(aStartMs, bStartMs)
+    return common * 2 >= minOf(a, b)
+}
+
+private fun Activity.sameAs(b: Activity) = overlaps(startMs, durationS, b.startMs, b.durationS)
+private fun Activity.sameAs(r: StravaActivity) = overlaps(startMs, durationS, r.startMs, r.durationS)
 
 /** A Stravában időben átfedő edzéspárok második tagjai (pl. ha a Google Health is feltölti ugyanazt). */
 fun remoteDuplicates(remote: List<StravaActivity>): List<StravaActivity> {
@@ -39,7 +48,10 @@ fun remoteDuplicates(remote: List<StravaActivity>): List<StravaActivity> {
     return sorted.filterIndexed { i, r -> sorted.take(i).any { overlaps(it.startMs, it.durationS, r.startMs, r.durationS) } }
 }
 
-class StravaPlan(val links: List<Pair<Activity, Long>>, val uploads: List<Activity>, val imports: List<StravaActivity>)
+class StravaPlan(
+    val links: List<Pair<Activity, Long>>, val uploads: List<Activity>, val imports: List<StravaActivity>,
+    val duplicates: List<Activity>,   // ugyanez az edzés már fent van vagy most megy fel egy másik rekordból
+)
 
 /** Mi a teendő a Stravával: időben átfedő edzéseket összekapcsol, a többit feltölti / letölti. */
 fun planStrava(local: List<Activity>, remote: List<StravaActivity>): StravaPlan {
@@ -47,11 +59,24 @@ fun planStrava(local: List<Activity>, remote: List<StravaActivity>): StravaPlan 
     val free = remote.filter { it.id !in known }.toMutableList()
     val links = mutableListOf<Pair<Activity, Long>>()
     val uploads = mutableListOf<Activity>()
-    for (a in local.filter { it.stravaId == null }) {
-        val match = free.firstOrNull { overlaps(a.startMs, a.durationS, it.startMs, it.durationS) }
-        if (match != null) { free -= match; links += a to match.id } else uploads += a
+    val duplicates = mutableListOf<Activity>()
+    val linked = local.filter { it.stravaId != null }
+    // Az appban mért edzés az első: abban van a legtöbb adat (GPS, körök).
+    for (a in local.filter { it.stravaId == null }.sortedBy { it.source != "app" }) {
+        val match = free.firstOrNull(a::sameAs)
+        when {
+            match != null -> { free -= match; links += a to match.id }
+            remote.any(a::sameAs) || (linked + uploads).any(a::sameAs) -> duplicates += a
+            else -> uploads += a
+        }
     }
-    return StravaPlan(links, uploads, free)
+    return StravaPlan(links, uploads, free, duplicates)
+}
+
+/** A Strava-körök: szerkezetes edzésnél a szakaszok, szabad futásnál a kilométerek. */
+fun segments(logs: List<SetLog>): List<Pair<Long, Long>> {
+    val timed = logs.filter { it.startMs != null && it.endMs != null }
+    return timed.filter { it.exercise != PlayerService.SPLIT }.ifEmpty { timed }.map { it.startMs!! to it.endMs!! }
 }
 
 /** A tevékenységet a napi, azonos sportú, még nem párosított tervhez köti. */
@@ -78,6 +103,7 @@ object Sync {
         try {
             notes += step("Health Connect") { importHealthConnect(ctx) }
             notes += step("Strava") { syncStrava(ctx) }
+            notes += step("Életem") { Sheet.sync(ctx) }
         } finally {
             status.value = LocalTime.now().truncatedTo(ChronoUnit.MINUTES).toString() + " · " +
                 notes.filterNotNull().ifEmpty { listOf("nincs összekapcsolt szolgáltatás") }.joinToString(" · ")
@@ -108,9 +134,11 @@ object Sync {
             if (existing.any { it.hcId == s.metadata.id }) continue
             val startMs = s.startTime.toEpochMilli()
             val durationS = ChronoUnit.SECONDS.between(s.startTime, s.endTime).toInt()
+            val i = existing.indexOfFirst { overlaps(it.startMs, it.durationS, startMs, durationS) }
+            // Ugyanarról az edzésről már van Health Connect-rekordunk: a második csak dupla lenne.
+            if (i >= 0 && existing[i].hcId != null) continue
             val sum = hc.summary(s)
             val hist = hrHistogram(hc.heartRates(startMs, s.endTime.toEpochMilli()).map { it.timeMs to it.hr!! })
-            val i = existing.indexOfFirst { it.hcId == null && overlaps(it.startMs, it.durationS, startMs, durationS) }
             if (i >= 0) {
                 // Ugyanaz az edzés már megvan (az appban mérve vagy Stravából): csak kiegészítjük az óra adataival.
                 val e = existing[i]
@@ -147,6 +175,8 @@ object Sync {
         val remote = strava.activities(sinceMs / 1000)
         val plan = planStrava(dao.activitiesSince(sinceMs - DAY_MS), remote)
         plan.links.forEach { (a, id) -> dao.update(a.copy(stravaId = id)) }
+        // A korábbi verzió által kétszer átvett edzések második példányát elrejtjük.
+        plan.duplicates.filter { !it.hidden && it.source != "app" }.forEach { dao.update(it.copy(hidden = true)) }
         val dupes = remoteDuplicates(remote)
         for (r in plan.imports) {
             val a = Activity(
@@ -183,8 +213,11 @@ object Sync {
             // ahhoz kapcsoljuk, és nem töltünk fel újat.
             val startS = a.startMs / 1000
             Strava(ctx).activities(startS - 86_400, startS + a.durationS + 86_400)
-                .firstOrNull { overlaps(a.startMs, a.durationS, it.startMs, it.durationS) && dao.byStravaId(it.id) == null }
-                ?.let { dao.update(a.copy(stravaId = it.id, stravaError = null, needsRoute = false)); return true }
+                .firstOrNull(a::sameAs)?.let {
+                    if (dao.byStravaId(it.id) != null) throw StravaException("Ez az edzés már fent van a Stravában, nem töltöm fel még egyszer.")
+                    dao.update(a.copy(stravaId = it.id, stravaError = null, needsRoute = false))
+                    return true
+                }
             val hcOk = Hc.available(ctx) && runCatching { Hc(ctx).granted() }.getOrDefault(false)
             val points = try {
                 trackPoints(ctx, a, route, routeDenied, hcOk)
@@ -218,7 +251,7 @@ object Sync {
                     strava.createManual(a, description)
                 }
                 points.isEmpty() -> strava.createManual(a, description)
-                else -> strava.uploadFile(buildTcx(a.sport, a.startMs, a.durationS, a.distanceM, a.calories, points), "tcx", a, description)
+                else -> strava.uploadFile(buildTcx(a.sport, a.startMs, a.durationS, a.distanceM, a.calories, points, segments(logs)), "tcx", a, description)
             }
             dao.update(a.copy(stravaId = id, stravaError = null))
             return true
