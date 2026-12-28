@@ -85,6 +85,7 @@ class Strava(ctx: Context) {
             .add("start_date_local", "${local}Z").add("elapsed_time", a.durationS.toString())
             .add("description", description)
         a.distanceM?.let { form.add("distance", it.toString()) }
+        if (a.sport == "indoor") form.add("trainer", "1")
         return call(post("activities", form.build())).jsonObject.long("id")!!
     }
 
@@ -111,6 +112,7 @@ class Strava(ctx: Context) {
             duplicateId(e.message.orEmpty()) ?: throw e
         }
         val form = FormBody.Builder().add("name", a.title).add("sport_type", stravaType(a.sport)).add("description", description)
+        if (a.sport == "indoor") form.add("trainer", "true")
         call(authed("activities/$id").put(form.build()).build())
         return id
     }
@@ -118,7 +120,7 @@ class Strava(ctx: Context) {
     private fun parseActivity(o: JsonObject) = StravaActivity(
         id = o.long("id")!!,
         name = o.str("name").orEmpty(),
-        sport = sportOfStrava(o.str("sport_type") ?: o.str("type").orEmpty()),
+        sport = sportOfStrava(o.str("sport_type") ?: o.str("type").orEmpty(), o.str("trainer") == "true"),
         startMs = Instant.parse(o.str("start_date")).toEpochMilli(),
         durationS = (o.long("elapsed_time") ?: 0).toInt(),
         distanceM = o["distance"]?.jsonPrimitive?.doubleOrNull?.takeIf { it > 0 },

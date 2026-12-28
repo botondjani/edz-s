@@ -34,7 +34,7 @@ data class Workout(
 
 /** Egy edzés beolvasása és ellenőrzése a táblázat egy sorából. */
 object WorkoutParser {
-    val SPORTS = listOf("run", "bike", "swim", "strength", "hiit", "walk", "football", "other")
+    val SPORTS = listOf("run", "bike", "indoor", "swim", "strength", "hiit", "walk", "football", "other")
 
     class Result(val workout: Workout?, val errors: List<String>)
 

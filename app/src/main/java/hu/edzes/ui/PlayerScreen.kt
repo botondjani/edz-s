@@ -45,6 +45,8 @@ import hu.edzes.model.flatten
 import hu.edzes.model.fmtKg
 import hu.edzes.model.fmtMeters
 import hu.edzes.model.isCardio
+import hu.edzes.model.isIndoor
+import hu.edzes.model.paceUnit
 import hu.edzes.player.Player
 import hu.edzes.player.PlayerState
 import androidx.compose.foundation.background
@@ -57,6 +59,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.Dp
 import hu.edzes.R
 import hu.edzes.model.Drift
+import java.time.LocalTime
 
 private fun num(d: Double) = if (d % 1.0 == 0.0) d.toInt().toString() else d.toString()
 private fun String.toKg() = replace(',', '.').toDoubleOrNull()
@@ -75,6 +78,7 @@ fun PlayerScreen(state: PlayerState) {
     BackHandler { finishing = true }
     val step = state.step
     val cardio = isCardio(state.workout.sport)
+    val indoor = isIndoor(state.workout.sport)
     val color = sportColor(state.workout.sport)
     // Intervallnál ránézésre látszódjon, hogy munka vagy pihenő van.
     val tint = when {
@@ -132,10 +136,10 @@ fun PlayerScreen(state: PlayerState) {
             }
 
             Spacer(Modifier.weight(1f))
-            if (cardio || state.heartRate != null) Row(Modifier.fillMaxWidth()) {
-                if (cardio) {
+            if (state.workout.sport != "swim" && (cardio || state.heartRate != null)) Row(Modifier.fillMaxWidth()) {
+                if (cardio && !indoor) {
                     Metric("km", if (state.gps) "%.2f".format(HU, state.totalDistM / 1000) else "–", Modifier.weight(1f))
-                    Metric(if (state.workout.sport == "bike") "km/h" else "perc/km", fmtPace(state.paceSPerKm, state.workout.sport), Modifier.weight(1f))
+                    Metric(paceUnit(state.workout.sport), fmtPace(state.paceSPerKm, state.workout.sport), Modifier.weight(1f))
                 }
                 Metric(
                     "pulzus" + (state.zone?.takeIf { it > 0 }?.let { " · Z$it" } ?: ""), state.heartRate?.toString() ?: "–", Modifier.weight(1f),
@@ -151,7 +155,10 @@ fun PlayerScreen(state: PlayerState) {
                     Modifier.fillMaxWidth().padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
                 )
             }
-            if (cardio && !state.gps) Text(
+            if (indoor) Text(
+                if (state.workout.sport == "swim") "Úszás közben az időt mérem. A távot a végén írod be, a pulzust az óra adja hozzá." else "Az időt és a pulzust mérem. A távot a végén beírhatod.",
+                Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+            ) else if (cardio && !state.gps) Text(
                 "Nincs GPS (engedély vagy helymeghatározás kikapcsolva): táv és tempó nem mérhető.",
                 Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center,
             )
@@ -169,7 +176,9 @@ fun PlayerScreen(state: PlayerState) {
     }
 
     if (adding) AddExerciseDialog { adding = false }
-    if (finishing) AlertDialog(
+    if (finishing && indoor) ManualDialog("Edzés befejezése", state.workout.sport, (state.totalMs / 1000).toInt(), onDismiss = { finishing = false }, onDiscard = { Player.finish(save = false) }) { s, m, _ ->
+        Player.finish(save = true, s, m)
+    } else if (finishing) AlertDialog(
         onDismissRequest = { finishing = false },
         title = { Text("Edzés befejezése") },
         text = { Text("Eltelt idő: ${fmtClock(state.totalMs / 1000)}. Mented az edzést?") },
@@ -178,6 +187,44 @@ fun PlayerScreen(state: PlayerState) {
             Row {
                 TextButton(onClick = { Player.finish(save = false) }) { Text("Elvetés") }
                 TextButton(onClick = { finishing = false }) { Text("Folytatom") }
+            }
+        },
+    )
+}
+
+/**
+ * Idő és táv beírása ott, ahol a telefon nem tud távot mérni. measuredS: a mért idő; ha null, az egészet utólag írjuk be,
+ * ekkor a kezdés is kell, hogy az óra adataival ugyanaz az edzés legyen.
+ */
+@Composable
+fun ManualDialog(title: String, sport: String, measuredS: Int?, onDismiss: () -> Unit, onDiscard: (() -> Unit)? = null, onSave: (Int, Double?, LocalTime?) -> Unit) {
+    val before = remember { measuredS?.let { ((it + 30) / 60).toString() }.orEmpty() }
+    var minutes by remember { mutableStateOf(before) }
+    var distance by remember { mutableStateOf("") }
+    var start by remember { mutableStateOf("") }
+    val swim = sport == "swim"
+    // Ha az időhöz nem nyúltak, a mért másodpercek maradnak.
+    val seconds = if (measuredS != null && minutes == before) measuredS else minutes.toKg()?.takeIf { it > 0 }?.let { (it * 60).toInt() }
+    val meters = distance.toKg()?.takeIf { it > 0 }?.let { if (swim) it else it * 1000 }
+    val from = runCatching { LocalTime.parse(start.trim().replace('.', ':').padStart(5, '0')) }.getOrNull()
+        ?.takeIf { seconds != null && LocalTime.now().toSecondOfDay() - it.toSecondOfDay() >= seconds }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (measuredS == null) OutlinedTextField(start, { start = it }, label = { Text("Kezdés (pl. 18:30)") }, singleLine = true)
+                NumberField("Idő (perc)", minutes, decimal = true) { minutes = it }
+                NumberField(if (swim) "Táv (méter)" else "Táv (km, nem kötelező)", distance, decimal = !swim) { distance = it }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = seconds != null && (distance.isBlank() || meters != null) && (measuredS != null || from != null), onClick = { onSave(seconds!!, meters, from) }) { Text("Mentés") }
+        },
+        dismissButton = {
+            Row {
+                onDiscard?.let { TextButton(onClick = it) { Text("Elvetés") } }
+                TextButton(onClick = onDismiss) { Text(if (measuredS != null) "Folytatom" else "Mégse") }
             }
         },
     )

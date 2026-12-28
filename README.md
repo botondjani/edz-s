@@ -6,7 +6,7 @@ Személyes, offline-first Android edzésapp. Nincs saját szerver: minden adat a
   Formátum: [`docs/edzesterv.md`](docs/edzesterv.md).
 - **Két fül**: az *Edzés* a mai edzést, a gyorsindítást és a lapozható hetet mutatja (kész / kihagyva jelölés,
   áthelyezés), az *Előzmények* a megtörtént edzéseket és a statisztikát.
-- **Edzés indítása** (Edzés fül): Futás / Kerékpár / Séta élő idővel, távval, tempóval és pulzussal, GPS-szel rögzítve;
+- **Edzés indítása** (Edzés fül): Futás / Kerékpár élő idővel, távval, tempóval és pulzussal, GPS-szel rögzítve; Beltéri bicikli / Úszás idővel, a táv a végén írható be;
   Súlyzós edzés sorozatnaplóval és pihenő-visszaszámlálóval; Intervall-szerkesztő (bemelegítés, N × munka idő vagy táv
   szerint + pihenő, levezetés), sablonként menthető. Magyar hangbemondás, zárolt képernyő mellett is; kilométerenként
   a km ideje, átlagtempó és pulzus (képernyőn is), intervallnál részidők; kérésre 2,5 percenként pulzusbemondás.
@@ -15,7 +15,7 @@ Személyes, offline-first Android edzésapp. Nincs saját szerver: minden adat a
   Google Health appban: Kapcsolatok → eszköz → Share heart rate → Get started. Beállítások → „Pulzusmérő próba”
   edzés nélkül megmutatja, megtalálja-e az app.
 - **Health Connect**: az órával (Fitbit / Google Health) mért edzések, pulzus, táv, útvonal átvétele; automatikus
-  párosítás a napi tervvel. Ha ugyanazt az edzést az app is mérte, a kettőt összevonja. Az úszást csak az óra méri.
+  párosítás a napi tervvel. Ha ugyanazt az edzést az app is mérte, a kettőt összevonja. Úszásnál a pulzust az óra adja.
 - **Strava**: kétirányú szinkron duplikáció-szűréssel (feltöltés előtt mindig ellenőrzi, nincs-e már időben átfedő edzés
   a Stravában; ha a Stravában dupla edzést lát, figyelmeztet). A súlyzós edzés a Strava erőedzés-nézetébe kerül:
   sorozatokkal és izomtérképpel (a magyar gyakorlatnévből, vagy a terv `strava_exercise` mezőjéből); a leírásba csak a

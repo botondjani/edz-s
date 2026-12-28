@@ -54,6 +54,7 @@ import hu.edzes.sync.Hc
 import hu.edzes.sync.Sync
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.ZoneId
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.RowScope
@@ -129,8 +130,11 @@ fun TodayScreen() {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             QuickStart("run", "Futás") { start(Workout(sportName("run"), "run"), null) }
             QuickStart("bike", "Bringa") { start(Workout(sportName("bike"), "bike"), null) }
+            QuickStart("indoor", "Beltéri bicikli") { start(Workout(sportName("indoor"), "indoor"), null) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            QuickStart("swim", "Úszás") { start(Workout(sportName("swim"), "swim"), null) }
             QuickStart("strength", "Súlyzós") { start(Workout("Súlyzós edzés", "strength"), null) }
-            QuickStart("walk", "Séta") { start(Workout(sportName("walk"), "walk"), null) }
             QuickStart("hiit", "Intervall") { intervalDialog = true }
         }
 
@@ -213,6 +217,16 @@ private fun HeroCard(p: Planned, onStart: (Workout, Long?) -> Unit) {
     val scope = rememberCoroutineScope()
     val workout = remember(p.workoutJson) { p.workout() }
     val color = sportColor(p.sport)
+    var entering by remember { mutableStateOf(false) }
+    if (entering) ManualDialog(p.title, p.sport, measuredS = null, onDismiss = { entering = false }) { seconds, meters, from ->
+        entering = false
+        val startMs = LocalDate.now().atTime(from!!).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        scope.launch {
+            val id = ctx.dao.insert(Activity(source = "app", sport = p.sport, title = p.title, startMs = startMs, durationS = seconds, distanceM = meters))
+            ctx.dao.update(p.copy(status = DONE, activityId = id))
+            Player.finished.value = id
+        }
+    }
     Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = color.copy(alpha = 0.16f).compositeOver(MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.padding(20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -228,13 +242,11 @@ private fun HeroCard(p: Planned, onStart: (Workout, Long?) -> Unit) {
             workout.notes?.let { Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (p.status == PLANNED) {
                 val colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = MaterialTheme.colorScheme.surfaceContainerLowest)
-                // Úszást a telefon nem tud mérni: azt az óra rögzíti, és a Health Connectből érkezik.
-                if (p.sport != "swim") Button({ onStart(workout, p.id) }, Modifier.padding(top = 16.dp).fillMaxWidth().height(56.dp), colors = colors) {
+                Button({ onStart(workout, p.id) }, Modifier.padding(top = 16.dp).fillMaxWidth().height(56.dp), colors = colors) {
                     Glyph(R.drawable.ic_play, null, tint = MaterialTheme.colorScheme.surfaceContainerLowest)
                     Text("Indítás", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
-                } else Button({ scope.launch { ctx.dao.update(p.copy(status = DONE)) } }, Modifier.padding(top = 16.dp).fillMaxWidth().height(56.dp), colors = colors) {
-                    Text("Leúsztam", style = MaterialTheme.typography.titleMedium)
                 }
+                if (p.sport == "swim") TextButton({ entering = true }, Modifier.fillMaxWidth()) { Text("Már leúsztam, beírom") }
             }
         }
     }

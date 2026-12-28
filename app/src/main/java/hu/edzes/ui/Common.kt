@@ -47,6 +47,8 @@ import hu.edzes.model.Workout
 import hu.edzes.model.asCircuit
 import hu.edzes.model.canCircuit
 import hu.edzes.model.isCardio
+import hu.edzes.model.isIndoor
+import hu.edzes.model.isRide
 import hu.edzes.player.HeartRateMonitor
 import hu.edzes.prefs
 import hu.edzes.model.steps
@@ -85,10 +87,11 @@ fun fmtClock(totalS: Long): String {
 
 fun fmtKm(m: Double): String = "%.2f km".format(HU, m / 1000)
 
-/** Tempó (mp/km) a sportnak megfelelően: futásnál perc/km, kerékpárnál km/h. */
+/** Tempó (mp/km) a sportnak megfelelően: futásnál perc/km, kerékpárnál km/h, úszásnál perc/100 m. */
 fun fmtPace(sPerKm: Int?, sport: String): String = when {
     sPerKm == null || sPerKm <= 0 -> "–"
-    sport == "bike" -> "%.1f".format(HU, 3600.0 / sPerKm)
+    isRide(sport) -> "%.1f".format(HU, 3600.0 / sPerKm)
+    sport == "swim" -> fmtClock(Math.round(sPerKm / 10.0))
     else -> fmtClock(sPerKm.toLong())
 }
 
@@ -116,7 +119,7 @@ fun rememberStarter(): (Workout, Long?) -> Unit {
     return { workout, plannedId ->
         val missing = buildList {
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
-            if (isCardio(workout.sport) || workout.steps().any { it.distanceM != null }) add(Manifest.permission.ACCESS_FINE_LOCATION)
+            if (!isIndoor(workout.sport) && (isCardio(workout.sport) || workout.steps().any { it.distanceM != null })) add(Manifest.permission.ACCESS_FINE_LOCATION)
             if (ctx.prefs.getBoolean("live_hr", true)) addAll(HeartRateMonitor.PERMISSIONS)
         }.distinct().filter { ctx.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (missing.isEmpty()) Player.start(ctx, workout, plannedId)
@@ -186,7 +189,7 @@ fun PlannedCard(p: Planned, onStart: (Workout, Long?) -> Unit, showDate: Boolean
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            if (p.status == PLANNED && p.sport != "swim")
+            if (p.status == PLANNED)
                 IconButton(onClick = { onStart(workout, p.id) }) { Glyph(R.drawable.ic_play, "${p.title} indítása", tint = sportColor(p.sport)) }
             PlannedMenu(p, onStart, workout)
         }

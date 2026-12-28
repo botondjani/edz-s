@@ -83,16 +83,16 @@ fun EdzesTheme(content: @Composable () -> Unit) = MaterialTheme(
 /** Minden sportnak saját színe van, ugyanaz az egész appban és a widgeteken. */
 @Composable
 fun sportColor(sport: String): Color = if (isSystemInDarkTheme()) when (sport) {
-    "run" -> Color(0xFFFF7A4D); "bike" -> Color(0xFF5AACFF); "swim" -> Color(0xFF2FCBD1); "strength" -> Color(0xFFB59BFF)
+    "run" -> Color(0xFFFF7A4D); "bike" -> Color(0xFF5AACFF); "indoor" -> Color(0xFFFF86B5); "swim" -> Color(0xFF2FCBD1); "strength" -> Color(0xFFB59BFF)
     "football" -> Color(0xFF5BD37A); "walk" -> Color(0xFFB2CF57); "hiit" -> Color(0xFFFFC857); else -> Color(0xFF9FB2C6)
 } else when (sport) {
-    "run" -> Color(0xFFC63D12); "bike" -> Color(0xFF1765C0); "swim" -> Color(0xFF0A757B); "strength" -> Color(0xFF6440CC)
+    "run" -> Color(0xFFC63D12); "bike" -> Color(0xFF1765C0); "indoor" -> Color(0xFFA8326E); "swim" -> Color(0xFF0A757B); "strength" -> Color(0xFF6440CC)
     "football" -> Color(0xFF1B7A3A); "walk" -> Color(0xFF566F12); "hiit" -> Color(0xFF7D5800); else -> Color(0xFF45566A)
 }
 
 @DrawableRes
 fun sportIcon(sport: String): Int = when (sport) {
-    "run" -> R.drawable.ic_run; "bike" -> R.drawable.ic_bike; "swim" -> R.drawable.ic_swim; "strength" -> R.drawable.ic_strength
+    "run" -> R.drawable.ic_run; "bike" -> R.drawable.ic_bike; "indoor" -> R.drawable.ic_indoor; "swim" -> R.drawable.ic_swim; "strength" -> R.drawable.ic_strength
     "walk" -> R.drawable.ic_walk; "football" -> R.drawable.ic_football; "hiit" -> R.drawable.ic_hiit; else -> R.drawable.ic_other
 }
 

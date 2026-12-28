@@ -19,6 +19,7 @@ import kotlin.math.sin
 import hu.edzes.player.Player
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import android.location.Location
 import android.location.LocationManager
 import hu.edzes.data.Templates
@@ -181,6 +182,28 @@ class AppSmokeTest {
         await { rule.onAllNodesWithText("Bezárás").fetchSemanticsNodes().isEmpty() }
     }
 
+    /** GPS nélküli edzés gyorsindítása: idő mérése, a táv beírása a végén. */
+    private fun withoutGps(tile: String, sport: String, distance: String, label: String): Activity {
+        val app = rule.activity.app
+        tab("Edzés")
+        rule.onNodeWithText(tile).performScrollTo().performClick()
+        val service = Robolectric.buildService(PlayerService::class.java).create().startCommand(0, 0)
+        idle(600)
+        rule.onNodeWithText("Nincs GPS", substring = true).assertDoesNotExist()
+        shot("lejatszo-$sport")
+        rule.onNodeWithText("Befejezés").performClick()
+        rule.onNodeWithText(label).performTextInput(distance)
+        shot("befejezes-$sport")
+        rule.onNodeWithText("Mentés").performClick()
+        service.destroy()
+        await { Player.finished.value != null }
+        val saved = runBlocking { app.db.dao().activity(Player.finished.value!!) }!!
+        shot("visszajelzes-$sport")
+        rule.onNodeWithText("Most nem").performScrollTo().performClick()
+        assertEquals(sport to 600, saved.sport to saved.durationS)
+        return saved
+    }
+
     @Test fun `terv, edzes, mentes`() {
         val app = rule.activity.app
         shadowOf(app).grantPermissions(
@@ -251,6 +274,9 @@ class AppSmokeTest {
         shot("edzes-reszletek")
         rule.onNodeWithText("Bezárás").performScrollTo().performClick()
         importedRun()
+        assertEquals(400.0, withoutGps("Úszás", "swim", "400", "Táv (méter)").distanceM!!, 0.1)
+        assertEquals(5500.0, withoutGps("Beltéri bicikli", "indoor", "5,5", "Táv (km, nem kötelező)").distanceM!!, 0.1)
+        tab("Előzmények")
         rule.onNodeWithText("Statisztika").performClick()
         rule.onNodeWithText("Edzettség és fáradtság").performScrollTo().assertIsDisplayed()
         shot("statisztika")

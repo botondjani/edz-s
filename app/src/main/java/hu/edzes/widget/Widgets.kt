@@ -84,7 +84,7 @@ object Widgets {
             if (done && result != null) listOfNotNull(result.distanceM?.let(::fmtKm), fmtClock(result.durationS.toLong())).joinToString(" · ")
             else p.workout().summary().joinToString(" · "),
         )
-        val startable = !done && date == today && p.sport != "swim"
+        val startable = !done && date == today
         v.setViewVisibility(R.id.start, if (startable) View.VISIBLE else View.GONE)
         if (startable) {
             tint(ctx, v, R.id.start_bg, sportColorRes(p.sport))
@@ -114,7 +114,7 @@ object Widgets {
     fun quick(ctx: Context): RemoteViews {
         val v = RemoteViews(ctx.packageName, R.layout.widget_quick)
         v.removeAllViews(R.id.days)
-        for ((sport, label) in listOf("run" to "Futás", "bike" to "Bringa", "strength" to "Súlyzós", "walk" to "Séta")) {
+        for ((sport, label) in listOf("run" to "Futás", "bike" to "Bringa", "indoor" to "Beltéri", "swim" to "Úszás", "strength" to "Súlyzós")) {
             val cell = RemoteViews(ctx.packageName, R.layout.widget_cell_large)
             cell.setTextViewText(R.id.label, label)
             badge(ctx, cell, sport, true)
@@ -144,7 +144,7 @@ object Widgets {
         if (Build.VERSION.SDK_INT >= 31) v.setColor(id, "setColorFilter", color) else v.setInt(id, "setColorFilter", ctx.getColor(color))
 
     private fun sportColorRes(sport: String) = when (sport) {
-        "run" -> R.color.sport_run; "bike" -> R.color.sport_bike; "swim" -> R.color.sport_swim; "strength" -> R.color.sport_strength
+        "run" -> R.color.sport_run; "bike" -> R.color.sport_bike; "indoor" -> R.color.sport_indoor; "swim" -> R.color.sport_swim; "strength" -> R.color.sport_strength
         "football" -> R.color.sport_football; "walk" -> R.color.sport_walk; "hiit" -> R.color.sport_hiit; else -> R.color.sport_other
     }
 

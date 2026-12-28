@@ -35,7 +35,7 @@ fun buildTcx(
     sport: String, startMs: Long, durationS: Int, distanceM: Double?, calories: Int?, points: List<TrackPoint>,
     segments: List<Pair<Long, Long>> = emptyList(),
 ): String {
-    val tcxSport = when (sport) { "run" -> "Running"; "bike" -> "Biking"; else -> "Other" }
+    val tcxSport = when (sport) { "run" -> "Running"; "bike", "indoor" -> "Biking"; else -> "Other" }
     val spread = distanceM?.takeIf { points.none { p -> p.lat != null } }
     fun spreadAt(ms: Long) = spread!! * ((ms - startMs) / 1000.0 / durationS).coerceIn(0.0, 1.0)
     val laps = lapWindows(startMs, points, segments)

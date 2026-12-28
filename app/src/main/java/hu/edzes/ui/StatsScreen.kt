@@ -38,7 +38,7 @@ import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
 private const val WEEKS = 12
-private val SPORTS = listOf("run" to "Futás", "bike" to "Kerékpár", "swim" to "Úszás", "football" to "Foci", "walk" to "Séta", "gym" to "Terem")
+private val SPORTS = listOf("run" to "Futás", "bike" to "Kerékpár", "indoor" to "Beltéri bicikli", "swim" to "Úszás", "football" to "Foci", "walk" to "Séta", "gym" to "Terem")
 
 private fun sportBucket(sport: String) = if (SPORTS.any { it.first == sport }) sport else "gym"
 

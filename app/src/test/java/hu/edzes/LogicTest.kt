@@ -289,6 +289,16 @@ class LogicTest {
         assertTrue("Sport=\"Other\"" in swim && "<DistanceMeters>500.0</DistanceMeters><HeartRateBpm><Value>150" in swim)
     }
 
+    @Test fun `belteri bicikli es uszas`() {
+        assertEquals(listOf("indoor", "indoor", "bike"), listOf(hu.edzes.model.sportOfStrava("VirtualRide"), hu.edzes.model.sportOfStrava("Ride", trainer = true), hu.edzes.model.sportOfStrava("Ride")))
+        // A betervezett bringát a beltéri is teljesíti.
+        assertEquals(hu.edzes.model.sportGroup("bike"), hu.edzes.model.sportGroup("indoor"))
+        assertEquals("30,0", hu.edzes.ui.fmtPace(120, "indoor"))
+        assertEquals("2:15", hu.edzes.ui.fmtPace(1350, "swim"))   // 1000 m 22:30 alatt = 2:15 / 100 m
+        val (rows, errors) = Sheet.parsePlan("""{"terv":[{"azonosito":"1","datum":"2027-01-05","sport":"indoor","cim":"Tekerés","cel":"40 perc · Z2"}]}""")
+        assertEquals(listOf("indoor") to emptyList<String>(), rows.map { it.sport } to errors)
+    }
+
     @Test fun `Bluetooth pulzus ertelmezese`() {
         assertEquals(142, HeartRateMonitor.parseHeartRate(byteArrayOf(0x00, 142.toByte())))
         assertEquals(300, HeartRateMonitor.parseHeartRate(byteArrayOf(0x01, 0x2C, 0x01)))

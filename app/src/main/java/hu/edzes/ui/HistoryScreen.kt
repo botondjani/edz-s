@@ -50,6 +50,7 @@ import hu.edzes.data.Tracks
 import hu.edzes.model.describe
 import hu.edzes.model.fmtMeters
 import hu.edzes.model.isCardio
+import hu.edzes.model.paceUnit
 import hu.edzes.model.paceSeries
 import hu.edzes.model.zoneSeconds
 import hu.edzes.player.PlayerService
@@ -110,7 +111,7 @@ private fun fmtHours(s: Int) = if (s >= 3600) "${s / 3600} ó ${s % 3600 / 60} p
 private fun Activity.stats() = listOfNotNull(
     fmtClock(durationS.toLong()),
     distanceM?.let(::fmtKm),
-    distanceM?.takeIf { it > 0 }?.let { fmtPace((durationS / (it / 1000)).toInt(), sport) + if (sport == "bike") " km/h" else " /km" },
+    distanceM?.takeIf { it > 0 }?.let { fmtPace((durationS / (it / 1000)).toInt(), sport) + " " + paceUnit(sport).removePrefix("perc") },
     avgHr?.let { "♥ $it" },
     calories?.let { "$it kcal" },
 ).joinToString(" · ")
@@ -143,7 +144,7 @@ fun ActivityRow(a: Activity, onClick: () -> Unit) {
 fun StatGrid(a: Activity, modifier: Modifier = Modifier) = Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
     Stat("idő", fmtClock(a.durationS.toLong()))
     a.distanceM?.let { Stat("km", "%.2f".format(HU, it / 1000)) }
-    a.distanceM?.takeIf { it > 0 }?.let { Stat(if (a.sport == "bike") "km/h" else "perc/km", fmtPace((a.durationS / (it / 1000)).toInt(), a.sport)) }
+    a.distanceM?.takeIf { it > 0 }?.let { Stat(paceUnit(a.sport), fmtPace((a.durationS / (it / 1000)).toInt(), a.sport)) }
     a.avgHr?.let { Stat("átlagpulzus", "$it") }
 }
 

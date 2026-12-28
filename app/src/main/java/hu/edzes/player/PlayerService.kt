@@ -46,6 +46,7 @@ import hu.edzes.model.drift
 import hu.edzes.model.targetPace
 import hu.edzes.model.hrHistogram
 import hu.edzes.model.isCardio
+import hu.edzes.model.isIndoor
 import hu.edzes.model.targetZone
 import hu.edzes.model.zoneOf
 import hu.edzes.model.steps
@@ -117,7 +118,8 @@ object Player {
         handle(engine.next())
     }
 
-    fun finish(save: Boolean) = service?.finish(save)
+    /** durationS, distanceM: kézzel beírt értékek ott, ahol nincs GPS (úszás, beltéri bicikli). */
+    fun finish(save: Boolean, durationS: Int? = null, distanceM: Double? = null) = service?.finish(save, durationS, distanceM)
 }
 
 class PlayerService : Service() {
@@ -254,8 +256,9 @@ class PlayerService : Service() {
             savedHr = hrSamples.size
         }
         hrEvery = prefs.getBoolean("hr_every", false)
-        val liveHr = prefs.getBoolean("live_hr", true)
-        val wantsGps = (isCardio(w.sport) || engine.steps.any { it.distanceM != null }) &&
+        // Medencében a Bluetooth nem ér el az óráig; az úszás pulzusa a Health Connectből jön.
+        val liveHr = prefs.getBoolean("live_hr", true) && w.sport != "swim"
+        val wantsGps = !isIndoor(w.sport) && (isCardio(w.sport) || engine.steps.any { it.distanceM != null }) &&
             checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         val type = when {
             wantsGps -> ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
@@ -316,7 +319,7 @@ class PlayerService : Service() {
             is Engine.Event.Done -> when {
                 // Kardió részidő: a szakasz tényleges ideje és (GPS-szel) távja.
                 isCardio(workout.sport) -> if (!e.step.rest && e.ms >= 5000)
-                    log += SetLog(activityId = 0, exercise = e.step.title, durationS = (e.ms / 1000).toInt(), distanceM = e.distM.takeIf { gps },
+                    log += SetLog(activityId = 0, exercise = e.step.title, durationS = (e.ms / 1000).toInt(), distanceM = if (isIndoor(workout.sport)) e.step.distanceM?.toDouble() else e.distM.takeIf { gps },
                         startMs = stepStartMs, endMs = System.currentTimeMillis())
                 // Időre végzett gyakorlat (pl. plank) naplózása, ha végigment.
                 e.completed && e.step.exercise != null && e.step.durationS != null ->
@@ -399,10 +402,10 @@ class PlayerService : Service() {
         if (long) getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createOneShot(400, VibrationEffect.DEFAULT_AMPLITUDE))
     }
 
-    fun finish(save: Boolean) {
+    fun finish(save: Boolean, durationS: Int?, distanceM: Double?) {
         if (finishing) return
         finishing = true
-        val s = saveSession()
+        val s = saveSession().let { it.copy(totalMs = durationS?.times(1000L) ?: it.totalMs, totalDistM = distanceM ?: it.totalDistM) }
         val points = track.toList()
         val hr = hrSamples.toList()
         val ctx = applicationContext

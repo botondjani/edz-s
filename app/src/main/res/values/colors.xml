@@ -5,6 +5,7 @@
     <color name="widget_muted">#5E6A77</color>
     <color name="sport_run">#C63D12</color>
     <color name="sport_bike">#1765C0</color>
+    <color name="sport_indoor">#A8326E</color>
     <color name="sport_swim">#0A757B</color>
     <color name="sport_strength">#6440CC</color>
     <color name="sport_football">#1B7A3A</color>
