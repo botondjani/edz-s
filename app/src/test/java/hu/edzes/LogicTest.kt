@@ -24,6 +24,8 @@ import hu.edzes.sync.lapWindows
 import hu.edzes.sync.segments
 import hu.edzes.model.formSeries
 import hu.edzes.model.haversineM
+import hu.edzes.model.fitMap
+import hu.edzes.model.histAvg
 import hu.edzes.model.hrHistogram
 import hu.edzes.model.paceSeries
 import hu.edzes.model.targetZone
@@ -366,6 +368,33 @@ class LogicTest {
         assertNull(c.check(50_000, 50_000, Drift.TOO_FAST))
         assertNull(c.check(69_000, 69_000, Drift.TOO_FAST))
         assertEquals("Túl gyors, lassíts egy kicsit", c.check(70_000, 70_000, Drift.TOO_FAST))
+    }
+
+    @Test fun `atlagpulzus a hisztogrambol`() {
+        assertEquals(162, histAvg("150:600,170:600"))   // 5-ös sávok közepe
+        assertNull(histAvg("150:0"))
+    }
+
+    @Test fun `terkep-kivagas`() {
+        val route = listOf(47.50 to 19.00, 47.52 to 19.03)
+        val fit = fitMap(route, 1000.0, 800.0, 70.0, 400.0)
+        assertTrue("${fit.tilePx}", fit.tilePx in 400.0..800.0)
+        for ((lat, lon) in route) assertTrue(fit.x(lon) in 69.9..930.1 && fit.y(lat) in 69.9..730.1)
+        assertTrue(fit.y(47.52) < fit.y(47.50) && fit.x(19.00) < fit.x(19.03))   // észak felül, kelet jobbra
+        val tiles = fit.tiles(1000.0, 800.0)
+        assertTrue(tiles.size in 4..16)
+        assertTrue(tiles.minOf { fit.tileX(it.first) } <= 0 && tiles.maxOf { fit.tileX(it.first + 1) } >= 1000)
+        // Budapest belvárosa 14-es szinten a 9058/5729-es csempén van.
+        assertEquals(9058 to 5729, fitMap(listOf(47.4979 to 19.0402, 47.4979 to 19.0402), 10.0, 10.0, 0.0, 256.0).let { f ->
+            val shift = f.zoom - 14
+            f.tiles(1.0, 1.0).first().let { (it.first shr shift) to (it.second shr shift) }
+        })
+    }
+
+    @Test fun `Strava utvonal`() {
+        val o = Json.parseToJsonElement("""{"latlng":{"data":[[47.5,19.0],[47.6,19.1]]},"time":{"data":[0,5]},"altitude":{"data":[100.5,101]}}""").jsonObject
+        assertEquals(listOf(TrackPoint(1000, 47.5, 19.0, 100.5), TrackPoint(6000, 47.6, 19.1, 101.0)), Strava.parseRoute(o, 1000))
+        assertTrue(Strava.parseRoute(Json.parseToJsonElement("""{"time":{"data":[0]}}""").jsonObject, 0).isEmpty())
     }
 
     @Test fun `tempo a GPS pontokbol`() {

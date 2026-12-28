@@ -22,7 +22,7 @@ Személyes, offline-first Android edzésapp. Nincs saját szerver: minden adat a
   megdolgozott testtájak kerülnek, a gyakorlatok és súlyok az appban maradnak.
 - **Pulzuszónák**: a Beállításokban megadott max pulzusból; edzés közben látszik az aktuális zóna, és ha a szakasznak
   célzónája van (pl. `"target": "Z2"`), az app szól, ha tartósan kilépsz belőle.
-- **Edzés részletei**: útvonal, tempó- és pulzusgörbe, zónaidők, részidők / sorozatok.
+- **Edzés részletei**: útvonal OpenStreetMap-térképen (az appból, a Health Connectből vagy a Stravából), tempó- és pulzusgörbe, zónaidők, részidők / sorozatok.
 - **Statisztika** (Előzmények → Statisztika): heti edzésidő sportonként, heti zónaidők, edzettség–fáradtság görbe.
 - **Elemzés Claude-dal**: egy gombbal elemzésre kész edzésnaplót (heti összesítő, edzések, terv) oszt meg a Claude appnak
   vagy másol a vágólapra.

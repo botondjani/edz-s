@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -26,6 +27,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -38,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.health.connect.client.contracts.ExerciseRouteRequestContract
+import androidx.health.connect.client.records.ExerciseRoute
 import androidx.health.connect.client.records.ExerciseRouteResult
 import hu.edzes.UiState
 import hu.edzes.dao
@@ -46,6 +49,7 @@ import hu.edzes.data.SetLog
 import hu.edzes.data.Tracks
 import hu.edzes.model.describe
 import hu.edzes.model.fmtMeters
+import hu.edzes.model.isCardio
 import hu.edzes.model.paceSeries
 import hu.edzes.model.zoneSeconds
 import hu.edzes.player.PlayerService
@@ -59,6 +63,7 @@ import hu.edzes.maxHr
 import hu.edzes.player.Player
 import androidx.compose.runtime.collectAsState
 import java.time.YearMonth
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.io.IOException
 import java.time.Instant
@@ -142,17 +147,29 @@ fun StatGrid(a: Activity, modifier: Modifier = Modifier) = Row(modifier.fillMaxW
     a.avgHr?.let { Stat("átlagpulzus", "$it") }
 }
 
-/** Az edzés GPS- és pulzuspontjai: az appban rögzített útvonal, vagy a Health Connect adatai (ha már engedélyezett az útvonal). */
-private suspend fun loadPoints(ctx: Context, a: Activity): List<TrackPoint> = runCatching {
-    Tracks.read(ctx, a.id).ifEmpty {
-        if (!Hc.available(ctx)) return@ifEmpty emptyList()
-        val hc = Hc(ctx)
-        if (!hc.granted()) return@ifEmpty emptyList()
-        val route = a.hcId?.let { (hc.route(it) as? ExerciseRouteResult.Data)?.exerciseRoute?.route }.orEmpty()
-            .map { TrackPoint(it.time.toEpochMilli(), it.latitude, it.longitude, it.altitude?.inMeters) }
-        mergePoints(route, hc.heartRates(a.startMs, a.startMs + a.durationS * 1000L))
+private fun ExerciseRoute.points() = route.map { TrackPoint(it.time.toEpochMilli(), it.latitude, it.longitude, it.altitude?.inMeters) }
+
+/**
+ * Az edzés GPS- és pulzuspontjai, és hogy az útvonalhoz kell-e még engedély. Az útvonal az appból, a Health Connectből vagy
+ * a Stravából jön; a források egymástól függetlenek, így az egyik hibája nem viszi el a többit.
+ */
+private suspend fun loadPoints(ctx: Context, a: Activity): Pair<List<TrackPoint>, Boolean> {
+    suspend fun <T> attempt(block: suspend () -> T): T? = try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+    val hc = attempt { Hc(ctx).takeIf { Hc.available(ctx) && it.granted() } }
+    var gps = Tracks.read(ctx, a.id)
+    var consent = false
+    if (gps.isEmpty() && hc != null && a.hcId != null) when (val r = attempt { hc.route(a.hcId) }) {
+        is ExerciseRouteResult.Data -> gps = r.exerciseRoute.points()
+        is ExerciseRouteResult.ConsentRequired -> consent = true
+        else -> {}
     }
-}.getOrDefault(emptyList())
+    val strava = Strava(ctx)
+    if (gps.isEmpty() && a.stravaId != null && strava.connected && isCardio(a.sport))
+        gps = attempt { strava.route(a.stravaId, a.startMs) }.orEmpty().also { Tracks.write(ctx, a.id, it) }
+    if (gps.any { it.hr != null } || hc == null) return gps to (consent && gps.isEmpty())
+    val hr = attempt { hc.heartRates(a.startMs, a.startMs + a.durationS * 1000L) }.orEmpty()
+    return mergePoints(gps, hr) to (consent && gps.isEmpty())
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 /** Az edzés részletei teljes képernyőn: adatok, útvonal, tempó- és pulzusgörbe, zónaidők, részidők / sorozatok. */
@@ -162,13 +179,18 @@ fun ActivityDialog(a: Activity, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var logs by remember(a.id) { mutableStateOf(emptyList<SetLog>()) }
     var points by remember(a.id) { mutableStateOf(emptyList<TrackPoint>()) }
+    var needsConsent by remember(a.id) { mutableStateOf(false) }
+    var reload by remember(a.id) { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     val stravaConnected = remember(UiState.stravaTick) { Strava(ctx).connected }
     val maxHr = ctx.maxHr
     val feedback by remember(a.id) { ctx.dao.feedback(a.id) }.collectAsState(null)
-    LaunchedEffect(a.id) {
+    LaunchedEffect(a.id, reload) {
         logs = ctx.dao.setLogs(a.id)
-        points = loadPoints(ctx, a)
+        loadPoints(ctx, a).let { points = it.first; needsConsent = it.second }
+    }
+    val showRoute = rememberLauncherForActivityResult(ExerciseRouteRequestContract()) { route ->
+        if (route != null) { Tracks.write(ctx, a.id, route.points()); reload++ }
     }
 
     fun upload(block: suspend () -> Boolean, onFail: suspend () -> Unit = {}) = scope.launch {
@@ -217,6 +239,11 @@ fun ActivityDialog(a: Activity, onDismiss: () -> Unit) {
                         )
                     }
                 }
+                else if (needsConsent) FilledTonalButton(onClick = { showRoute.launch(a.hcId!!) }, Modifier.padding(top = 12.dp)) { Text("Útvonal megjelenítése") }
+                else if (a.source != "app" && !stravaConnected && a.sport in setOf("run", "bike", "walk")) Text(
+                    "Ha ezt az edzést a Strava rögzítette, a térképhez kösd össze a Stravát a Beállításokban.",
+                    Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
+                )
                 val hr = points.mapNotNull { it.hr?.toFloat() }
                 if (hr.size >= 2) {
                     Section("Pulzus")
@@ -225,8 +252,7 @@ fun ActivityDialog(a: Activity, onDismiss: () -> Unit) {
                 }
                 zoneSeconds(a.hrHist, maxHr)?.let { z ->
                     Section("Idő a zónákban")
-                    StackedBars((1..5).map { zone -> List(5) { if (it == zone - 1) z[zone].toFloat() else 0f } }, ZONE_COLORS.drop(1))
-                    Text((1..5).joinToString(" · ") { "Z$it ${fmtClock(z[it].toLong())}" }, style = MaterialTheme.typography.bodySmall)
+                    ZoneRows(z, maxHr)
                 }
 
                 val laps = logs.filter { it.distanceM != null && it.durationS != null }
@@ -289,7 +315,8 @@ fun ActivityDialog(a: Activity, onDismiss: () -> Unit) {
                     TextButton(onClick = {
                         onDismiss()
                         scope.launch {
-                            if (a.source == "app") { ctx.dao.deleteActivity(a.id); Tracks.delete(ctx, a.id) }
+                            Tracks.delete(ctx, a.id)
+                            if (a.source == "app") ctx.dao.deleteActivity(a.id)
                             else { ctx.dao.unlinkActivity(a.id); ctx.dao.update(a.copy(hidden = true)) }
                         }
                     }) { Text("Törlés") }

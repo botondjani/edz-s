@@ -46,6 +46,13 @@ fun hrHistogram(samples: List<Pair<Long, Int>>): String? {
     return ms.filterValues { it >= 1000 }.entries.joinToString(",") { "${it.key}:${it.value / 1000}" }.ifEmpty { null }
 }
 
+/** Átlagpulzus a hisztogramból. A Health Connect összesítője üres, ha az edzést és a pulzust más app írta (pl. Strava és Fitbit). */
+fun histAvg(hist: String): Int? {
+    val parts = hist.split(',').map { part -> part.split(':').map { it.toInt() } }
+    val total = parts.sumOf { it[1] }
+    return if (total == 0) null else parts.sumOf { (it[0] + 2) * it[1] } / total
+}
+
 /** Zónánként töltött másodpercek (index = zóna, 0 = Z1 alatt). */
 fun zoneSeconds(hist: String?, maxHr: Int): IntArray? {
     if (hist.isNullOrEmpty()) return null

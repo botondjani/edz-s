@@ -74,6 +74,10 @@ class Strava(ctx: Context) {
         return out
     }
 
+    /** Az edzés útvonala; üres, ha a Stravában sincs. */
+    suspend fun route(id: Long, startMs: Long): List<TrackPoint> =
+        parseRoute(call(get("activities/$id/streams?keys=time,latlng,altitude&key_by_type=true")).jsonObject, startMs)
+
     suspend fun createManual(a: Activity, description: String): Long {
         val local = LocalDateTime.ofInstant(Instant.ofEpochMilli(a.startMs), ZoneId.systemDefault()).withNano(0)
         val form = FormBody.Builder()
@@ -159,6 +163,14 @@ class Strava(ctx: Context) {
         /** A régi cím 2027. június 1-jén megszűnik, az új január 4-től él; a kettő között váltunk. */
         fun api(today: LocalDate = LocalDate.now()) =
             if (today < LocalDate.of(2027, 5, 1)) "https://www.strava.com/api/v3/" else "https://api-v3.strava.com/"
+
+        fun parseRoute(o: JsonObject, startMs: Long): List<TrackPoint> {
+            fun data(key: String) = o[key]?.jsonObject?.get("data")?.jsonArray.orEmpty()
+            val altitude = data("altitude")
+            return data("latlng").zip(data("time")).mapIndexed { i, (p, t) ->
+                TrackPoint(startMs + t.jsonPrimitive.content.toLong() * 1000, p.jsonArray[0].jsonPrimitive.doubleOrNull, p.jsonArray[1].jsonPrimitive.doubleOrNull, altitude.getOrNull(i)?.jsonPrimitive?.doubleOrNull)
+            }
+        }
 
         fun duplicateId(error: String): Long? =
             if ("duplicate" in error) Regex("activities/(\\d+)").find(error)?.groupValues?.get(1)?.toLong() else null

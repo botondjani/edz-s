@@ -16,6 +16,7 @@ import hu.edzes.data.Tracks
 import hu.edzes.model.dayOfMs
 import hu.edzes.model.describe
 import hu.edzes.model.isCardio
+import hu.edzes.model.histAvg
 import hu.edzes.model.hrHistogram
 import hu.edzes.model.sportGroup
 import hu.edzes.model.sportName
@@ -159,10 +160,10 @@ object Sync {
                 added++
             }
         }
-        // A korábban (pulzusadat nélkül vagy régebbi verzióval) átvett edzések zónaadatainak pótlása.
-        for (e in existing.filter { it.hrHist == null && it.hcId != null }) {
-            val hist = hrHistogram(hc.heartRates(e.startMs, e.startMs + e.durationS * 1000L).map { it.timeMs to it.hr!! }) ?: continue
-            dao.activity(e.id)?.let { dao.update(it.copy(hrHist = hist)) }
+        // A hiányzó zónaadatok és átlagpulzus pótlása (később érkezett pulzus, régebbi verzió, vagy más app írta az edzést).
+        for (e in existing.filter { (it.hrHist == null || it.avgHr == null) && it.hcId != null }) {
+            val hist = e.hrHist ?: hrHistogram(hc.heartRates(e.startMs, e.startMs + e.durationS * 1000L).map { it.timeMs to it.hr!! }) ?: continue
+            dao.activity(e.id)?.let { dao.update(it.copy(hrHist = hist, avgHr = it.avgHr ?: histAvg(hist))) }
         }
         return "Health Connect: $added új"
     }

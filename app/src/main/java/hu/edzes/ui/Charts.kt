@@ -4,12 +4,15 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,7 +28,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
-import kotlin.math.cos
+import hu.edzes.model.zoneFrom
+import kotlin.math.roundToInt
 
 /** Zónaszínek, index = zóna (0 = Z1 alatt). */
 val ZONE_COLORS = listOf(Color(0xFF9E9E9E), Color(0xFF42A5F5), Color(0xFF66BB6A), Color(0xFFFFCA28), Color(0xFFFF7043), Color(0xFFE53935))
@@ -71,28 +75,38 @@ fun StackedBars(bars: List<List<Float>>, colors: List<Color>) {
     }
 }
 
-/** Az útvonal vonala (térképcsempék nélkül), zöld rajt- és piros célponttal. */
+private val ZONE_NAMES = listOf("Nagyon könnyű", "Könnyű", "Közepes", "Kemény", "Maximális")
+
+/** Idő a zónákban: soronként a zóna neve, pulzustartománya, ideje és aránya. A Z1 alatti idő a Z1-be számít. */
 @Composable
-fun RouteMap(points: List<Pair<Double, Double>>, line: Color) {
-    if (points.size < 2) return
-    Canvas(Modifier.fillMaxWidth().height(220.dp).padding(8.dp)) {
-        val minLat = points.minOf { it.first }
-        val maxLat = points.maxOf { it.first }
-        val minLon = points.minOf { it.second }
-        val maxLon = points.maxOf { it.second }
-        val lonScale = cos(Math.toRadians((minLat + maxLat) / 2))   // a hosszúsági fokok a sarkok felé rövidülnek
-        val w = ((maxLon - minLon) * lonScale).coerceAtLeast(1e-6)
-        val h = (maxLat - minLat).coerceAtLeast(1e-6)
-        val scale = minOf(size.width / w, size.height / h)
-        fun at(p: Pair<Double, Double>) = Offset(
-            ((size.width - w * scale) / 2 + (p.second - minLon) * lonScale * scale).toFloat(),
-            ((size.height - h * scale) / 2 + (maxLat - p.first) * scale).toFloat(),
-        )
-        val path = Path()
-        points.forEachIndexed { i, p -> at(p).let { if (i == 0) path.moveTo(it.x, it.y) else path.lineTo(it.x, it.y) } }
-        drawPath(path, line, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-        drawCircle(Color(0xFF2E7D32), 6.dp.toPx(), at(points.first()))
-        drawCircle(Color(0xFFC62828), 6.dp.toPx(), at(points.last()))
+fun ZoneRows(seconds: IntArray, maxHr: Int) {
+    val zones = (1..5).map { it to if (it == 1) seconds[0] + seconds[1] else seconds[it] }
+    val total = zones.sumOf { it.second }.coerceAtLeast(1)
+    val top = zones.maxOf { it.second }.coerceAtLeast(1)
+    Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        zones.reversed().forEach { (zone, s) ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(36.dp).clip(CircleShape).background(ZONE_COLORS[zone].copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
+                    Text("Z$zone", style = MaterialTheme.typography.labelLarge)
+                }
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Row {
+                        Text(ZONE_NAMES[zone - 1], Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            when (zone) { 1 -> "${zoneFrom(2, maxHr)} alatt"; 5 -> "${zoneFrom(5, maxHr)} fölött"; else -> "${zoneFrom(zone, maxHr)}–${zoneFrom(zone + 1, maxHr) - 1}" },
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
+                        )
+                    }
+                    Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)) {
+                        Box(Modifier.fillMaxWidth(s.toFloat() / top).fillMaxHeight().clip(CircleShape).background(ZONE_COLORS[zone]))
+                    }
+                }
+                Column(Modifier.width(64.dp), horizontalAlignment = Alignment.End) {
+                    Text(fmtClock(s.toLong()), style = MaterialTheme.typography.titleSmall)
+                    Text("${(s * 100f / total).roundToInt()}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                }
+            }
+        }
     }
 }
 

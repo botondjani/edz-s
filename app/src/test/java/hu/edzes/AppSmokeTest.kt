@@ -7,7 +7,15 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import android.graphics.Bitmap
+import android.graphics.Paint
+import hu.edzes.data.Activity
 import hu.edzes.data.Sessions
+import hu.edzes.model.hrHistogram
+import hu.edzes.sync.TrackPoint
+import hu.edzes.ui.Tiles
+import kotlin.math.cos
+import kotlin.math.sin
 import hu.edzes.player.Player
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -137,12 +145,49 @@ class AppSmokeTest {
         assertTrue(runBlocking { dao.setLogs(run.id) }.all { it.startMs!! < it.endMs!! })
     }
 
+    /** Rajzolt térképcsempék, hogy a teszt ne menjen hálózatra. */
+    private fun fakeTiles() {
+        Tiles.load = { _, _, x, y ->
+            val b = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
+            android.graphics.Canvas(b).apply {
+                drawColor(if ((x + y) % 2 == 0) 0xFFF2EFE9.toInt() else 0xFFE3EDDA.toInt())
+                drawLine(0f, 128f, 256f, 128f, Paint().apply { color = 0xFFF7C97C.toInt(); strokeWidth = 14f })
+            }
+            java.io.ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        }
+    }
+
+    /** Más app által rögzített futás: térkép, pulzusgörbe és zónák (kitalált körút). */
+    private fun importedRun() {
+        val app = rule.activity.app
+        val start = System.currentTimeMillis() - 3 * 86_400_000L
+        val points = (0..360).map {
+            val r = Math.toRadians(it.toDouble())
+            TrackPoint(start + it * 10_000L, 47.51 + 0.011 * sin(r), 19.05 + 0.02 * cos(r) + 0.004 * sin(3 * r), hr = (150 + 25 * sin(r / 2) + 4 * sin(9 * r)).toInt())
+        }
+        val id = runBlocking {
+            app.db.dao().insert(Activity(source = "hc", sport = "run", title = "Körút", startMs = start, durationS = 3600, distanceM = 9800.0, avgHr = 163, hrHist = hrHistogram(points.map { it.timeMs to it.hr!! })))
+        }
+        Tracks.write(app, id, points)
+        await { rule.onAllNodesWithText("Körút").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Körút").performClick()
+        await { runCatching { rule.onNodeWithText("Idő a zónákban").performScrollTo().assertIsDisplayed() }.isSuccess }
+        rule.onNodeWithText("Kemény").assertExists()
+        shot("futas-zonak")
+        rule.onNodeWithText("Útvonal").performScrollTo()
+        repeat(10) { rule.waitForIdle(); Thread.sleep(50) }   // a csempék háttérszálon dekódolódnak
+        shot("futas-terkep")
+        rule.onNodeWithText("Bezárás").performScrollTo().performClick()
+        await { rule.onAllNodesWithText("Bezárás").fetchSemanticsNodes().isEmpty() }
+    }
+
     @Test fun `terv, edzes, mentes`() {
         val app = rule.activity.app
         shadowOf(app).grantPermissions(
             Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT,
         )
+        fakeTiles()
         rule.onNodeWithText("Edzés indítása most").assertIsDisplayed()
 
         // A táblázatból érkező terv: egy mai és egy jövő heti edzés
@@ -205,6 +250,7 @@ class AppSmokeTest {
         await { runCatching { rule.onNodeWithText("Útvonal").performScrollTo().assertIsDisplayed() }.isSuccess }
         shot("edzes-reszletek")
         rule.onNodeWithText("Bezárás").performScrollTo().performClick()
+        importedRun()
         rule.onNodeWithText("Statisztika").performClick()
         rule.onNodeWithText("Edzettség és fáradtság").performScrollTo().assertIsDisplayed()
         shot("statisztika")
