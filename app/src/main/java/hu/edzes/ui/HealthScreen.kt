@@ -443,9 +443,17 @@ private fun HourLabels(from: Int, to: Int, modifier: Modifier) {
     val style = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.outline)
     val labels = (listOf(from) + hoursBetween(from, to) + to).map { it to measurer.measure(fmtMinutes(it), style) }
     Canvas(modifier.fillMaxWidth().height(with(LocalDensity.current) { labels[0].second.size.height.toDp() })) {
-        for ((m, text) in labels) {
+        val gap = 8.dp.toPx()
+        val last = labels.last().second.size.width
+        labels.forEachIndexed { i, (m, text) ->
             val w = text.size.width
-            drawText(text, topLeft = Offset((size.width * (m - from) / (to - from) - w / 2f).coerceAtMost(size.width - w).coerceAtLeast(0f), 0f))
+            val x = size.width * (m - from) / (to - from) - w / 2f
+            when {
+                i == 0 -> drawText(text)
+                i == labels.lastIndex -> drawText(text, topLeft = Offset(size.width - w, 0f))
+                // A kerek óra csak akkor kap feliratot, ha nem érne össze a szélsőkkel.
+                x >= labels[0].second.size.width + gap && x + w <= size.width - last - gap -> drawText(text, topLeft = Offset(x, 0f))
+            }
         }
     }
 }
