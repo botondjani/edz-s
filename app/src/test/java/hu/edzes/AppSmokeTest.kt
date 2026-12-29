@@ -264,6 +264,21 @@ class AppSmokeTest {
         shot("egeszseg-eletjelek")
         rule.onNodeWithContentDescription("Előző éjszaka").performScrollTo().performClick()
         rule.onNodeWithText("Ma éjjel").assertDoesNotExist()
+
+        rule.onNodeWithText("Nyugalmi pulzus").performScrollTo().performClick()
+        rule.onNodeWithText("Merre tart?").assertIsDisplayed()
+        shot("egeszseg-pulzus-reszletek")
+        rule.onNodeWithContentDescription("Vissza").performClick()
+        rule.onNodeWithText("Alvás").performScrollTo().performClick()
+        rule.onNodeWithText("Ma éjjel").assertIsDisplayed()
+        shot("egeszseg-alvas-reszletek")
+        rule.onNodeWithText("Alvásidő, utolsó 30 nap").performScrollTo().assertIsDisplayed()
+        shot("egeszseg-alvas-reszletek-lent")
+        rule.onNodeWithText(hu.edzes.ui.fmtDay(today.minusDays(1))).performScrollTo().performClick()
+        rule.onNodeWithText("Ma éjjel").assertDoesNotExist()
+        rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        rule.onNodeWithText("Alvásrend, utolsó 7 nap").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Éjszakák").assertDoesNotExist()
     }
 
     @Test fun `terv, edzes, mentes`() {

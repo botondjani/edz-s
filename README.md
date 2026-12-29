@@ -18,7 +18,7 @@ Személyes, offline-first Android edzésapp. Nincs saját szerver: minden adat a
   edzés nélkül megmutatja, megtalálja-e az app.
 - **Health Connect**: az órával (Fitbit / Google Health) mért edzések, pulzus, táv, útvonal átvétele; automatikus
   párosítás a napi tervvel. Ha ugyanazt az edzést az app is mérte, a kettőt összevonja. Úszásnál a pulzust az óra adja.
-- **Egészség**: alvásszakaszok, alvásrend, nyugalmi pulzus, HRV, légzésszám, VO₂max, testsúly és napi energia a Health
+- **Egészség** (minden kártya megnyitható részletekért): alvásszakaszok, alvásrend, nyugalmi pulzus, HRV, légzésszám, VO₂max, testsúly és napi energia a Health
   Connectből (utolsó 30 nap), a saját szokásos sávhoz mérve. Az alváspontszám saját számítás. Könnyebb napot csak akkor
   javasol, ha legalább két mai jel szól mellette; a tervet nem írja át.
 - **Strava**: kétirányú szinkron duplikáció-szűréssel (feltöltés előtt mindig ellenőrzi, nincs-e már időben átfedő edzés

@@ -10,6 +10,8 @@ enum class SleepStage(val label: String) { AWAKE("Ébren"), REM("REM"), LIGHT("K
 
 class SleepPart(val stage: SleepStage, val startMs: Long, val endMs: Long)
 
+class ScorePart(val label: String, val points: Int, val max: Int)
+
 /** Egy éjszaka alvása. A nap az ébredés napja. */
 class Night(val startMs: Long, val endMs: Long, val parts: List<SleepPart>) {
     val day: LocalDate get() = dayOfMs(endMs)
@@ -22,11 +24,13 @@ class Night(val startMs: Long, val endMs: Long, val parts: List<SleepPart>) {
      * Saját alváspontszám, 0–100: alvásidő (50 pont, 8 óránál teljes), mély és REM arány (25, 40%-nál teljes), hatékonyság (25, 92%-nál teljes).
      * A Google pontszámát a Health Connect nem adja át, ez attól eltérhet. Szakaszok nélkül nincs pontszám.
      */
-    val score: Int? get() {
+    val score: Int? get() = scoreParts?.sumOf { it.points }
+
+    val scoreParts: List<ScorePart>? get() {
         if (parts.none { it.stage == SleepStage.REM || it.stage == SleepStage.DEEP }) return null
-        fun points(max: Int, value: Double, zero: Double, full: Double) = max * ((value - zero) / (full - zero)).coerceIn(0.0, 1.0)
+        fun part(label: String, max: Int, value: Double, zero: Double, full: Double) = ScorePart(label, (max * ((value - zero) / (full - zero)).coerceIn(0.0, 1.0)).roundToInt(), max)
         val restoring = (seconds(SleepStage.REM) + seconds(SleepStage.DEEP)).toDouble() / asleepS
-        return (points(50, asleepS / 3600.0, 4.0, 8.0) + points(25, restoring, 0.15, 0.40) + points(25, efficiency, 0.70, 0.92)).roundToInt()
+        return listOf(part("Alvásidő", 50, asleepS / 3600.0, 4.0, 8.0), part("Mély és REM aránya", 25, restoring, 0.15, 0.40), part("Hatékonyság", 25, efficiency, 0.70, 0.92))
     }
 }
 
@@ -37,13 +41,19 @@ fun mainNights(all: List<Night>): List<Night> = all.groupBy { it.day }.values.ma
 fun bedMinutes(ms: Long): Int = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).let { it.hour * 60 + it.minute }.let { if (it >= 720) it - 1440 else it }
 
 /** higherIsWorse: melyik irányú eltérés utal fáradtságra. minHalf: a szokásos sáv legkisebb fél szélessége; null = nincs sáv. */
-enum class Vital(val label: String, val unit: String, val decimals: Int, val minHalf: Double?, val higherIsWorse: Boolean = true) {
-    RESTING_HR("Nyugalmi pulzus", "bpm", 0, 2.0),
-    HRV("Pulzusvariabilitás (HRV)", "ms", 0, 5.0, higherIsWorse = false),
-    BREATHING("Légzésszám", "/perc", 1, 0.7),
-    VO2MAX("VO₂max", "ml/kg/perc", 1, null),
-    WEIGHT("Testsúly", "kg", 1, null),
-    ENERGY("Napi energia", "kcal", 0, null),
+enum class Vital(val label: String, val unit: String, val decimals: Int, val minHalf: Double?, val higherIsWorse: Boolean = true, val about: String) {
+    RESTING_HR("Nyugalmi pulzus", "bpm", 0, 2.0,
+        about = "A szíved percenkénti ütésszáma teljes nyugalomban. Ahogy edzettebb leszel, lassan csökken. Kemény edzés, rossz alvás, alkohol vagy betegség után pár napra megemelkedhet."),
+    HRV("Pulzusvariabilitás (HRV)", "ms", 0, 5.0, higherIsWorse = false,
+        about = "A szívverések közti idő ingadozása. Kipihenten általában magasabb, terhelés, stressz vagy kevés alvás után alacsonyabb. Mindenkinél más, ezért csak a saját korábbi értékeidhez érdemes mérni."),
+    BREATHING("Légzésszám", "/perc", 1, 0.7,
+        about = "Ennyiszer veszel levegőt percenként, alvás közben. Napról napra alig változik, ezért a több napig tartó emelkedés a feltűnő: kimerültség vagy kezdődő betegség is állhat mögötte."),
+    VO2MAX("VO₂max", "ml/kg/perc", 1, null,
+        about = "Az állóképességed becsült mérőszáma: mennyi oxigént tud felhasználni a szervezeted. Hetek és hónapok alatt változik, egy-egy nap eltérése nem számít."),
+    WEIGHT("Testsúly", "kg", 1, null,
+        about = "Akkor hasonlítható össze jól, ha mindig ugyanakkor méred, például reggel. A napi ingadozás nagy része víz, a hetek iránya számít."),
+    ENERGY("Napi energia", "kcal", 0, null,
+        about = "Az egész napi energiafelhasználásod, az alapanyagcserével és az edzésekkel együtt. Az óra becslése, ezért inkább a napok összevetésére jó. A mai nap még nem teljes, ezért nincs benne."),
 }
 
 class Reading(val day: LocalDate, val value: Double)
@@ -53,6 +63,12 @@ fun daily(values: List<Pair<Instant, Double>>): List<Reading> =
     values.groupBy { dayOfMs(it.first.toEpochMilli()) }.map { (day, v) -> Reading(day, v.map { it.second }.average()) }.sortedBy { it.day }
 
 class Health(val nights: List<Night>, val vitals: Map<Vital, List<Reading>>, val missingPermission: Boolean = false)
+
+/** Az utolsó 7 nap átlaga és az azt megelőző napoké; null, ha valamelyikhez háromnál kevesebb mérés van. */
+fun weekVsBefore(readings: List<Reading>, today: LocalDate): Pair<Double, Double>? {
+    val (week, before) = readings.partition { it.day > today.minusDays(7) }
+    return if (week.size < 3 || before.size < 3) null else week.map { it.value }.average() to before.map { it.value }.average()
+}
 
 /** A beolvasás állása. health = null: nincs engedély vagy nincs Health Connect. problems: ami nem jött be, okkal. */
 class HealthState(val health: Health? = null, val loading: Boolean = true, val problems: List<String> = emptyList())

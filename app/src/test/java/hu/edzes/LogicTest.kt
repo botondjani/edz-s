@@ -611,4 +611,11 @@ class LogicTest {
         assertEquals("Jó reggelt, Anna!", hu.edzes.model.greeting(7, "Anna"))
         assertEquals("Szia!", hu.edzes.model.greeting(13, ""))
     }
+
+    @Test fun `az utolso het az elozo napokhoz merve`() {
+        val today = LocalDate.parse("2026-12-29")
+        val list = (13L downTo 0L).map { hu.edzes.model.Reading(today.minusDays(it), if (it < 7) 52.0 else 56.0) }
+        assertEquals(52.0 to 56.0, hu.edzes.model.weekVsBefore(list, today))
+        assertEquals(null, hu.edzes.model.weekVsBefore(list.takeLast(9), today))
+    }
 }
