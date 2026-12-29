@@ -4,7 +4,6 @@ import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
 import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.metadata.Metadata
-import androidx.health.connect.client.testing.ExperimentalTestingApi
 import androidx.health.connect.client.testing.FakeHealthConnectClient
 import androidx.health.connect.client.testing.FakePermissionController
 import androidx.health.connect.client.testing.stubs.stub
@@ -23,7 +22,6 @@ import java.time.Instant
 import java.time.temporal.ChronoUnit
 
 /** Az egészségadatok beolvasása a Google hivatalos teszt-kliensével. */
-@OptIn(ExperimentalTestingApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class HealthTest {
