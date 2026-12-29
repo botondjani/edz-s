@@ -1,5 +1,6 @@
 package hu.edzes.ui
 
+import java.time.format.DateTimeFormatter
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -60,8 +61,10 @@ fun StatsContent(activities: List<Activity>) {
     )
 
     val colors = SPORTS.map { (s, _) -> sportColor(if (s == "gym") "strength" else s) }
+    // Minden harmadik hét hétfője, az oszlopa alatt.
+    val weekLabels = (2 until WEEKS step 3).map { (it + 0.5f) / WEEKS to firstWeek.plusWeeks(it.toLong()).format(DATE) }
     Section("Heti edzésidő (utolsó $WEEKS hét)")
-    StackedBars(byWeek.map { w -> SPORTS.map { (s, _) -> w.filter { sportBucket(it.sport) == s }.sumOf { it.durationS }.toFloat() } }, colors)
+    StackedBars(byWeek.map { w -> SPORTS.map { (s, _) -> w.filter { sportBucket(it.sport) == s }.sumOf { it.durationS }.toFloat() } }, colors, weekLabels)
     Legend(SPORTS.mapIndexed { i, (_, label) -> colors[i] to label })
     Text("Legtöbb: ${fmtClock(byWeek.maxOf { w -> w.sumOf { it.durationS } }.toLong())} / hét", style = MaterialTheme.typography.bodySmall)
 
@@ -72,7 +75,7 @@ fun StatsContent(activities: List<Activity>) {
         (1..5).map { sum[it].toFloat() }
     }
     if (zones.all { it.sum() == 0f }) Text("Még nincs részletes pulzusadat (élő pulzussal mért vagy Health Connectből átvett edzés kell hozzá).", style = MaterialTheme.typography.bodyMedium)
-    StackedBars(zones, ZONE_COLORS.drop(1))
+    StackedBars(zones, ZONE_COLORS.drop(1), weekLabels)
     Legend((1..5).map { ZONE_COLORS[it] to "Z$it" })
 
     Section("Edzettség és fáradtság")
@@ -86,7 +89,11 @@ fun StatsContent(activities: List<Activity>) {
     val form = formSeries(daily.toList()).takeLast(WEEKS * 7)
     val fitnessColor = MaterialTheme.colorScheme.primary
     val fatigueColor = sportColor("bike")
-    LineChart(listOf(fitnessColor to form.map { it.fitness.toFloat() }, fatigueColor to form.map { it.fatigue.toFloat() }))
+    fun line(values: List<Double>) = values.mapIndexed { i, v -> i / (form.size - 1f) to v.toFloat() }
+    LineChart(
+        listOf(fitnessColor to line(form.map { it.fitness }), fatigueColor to line(form.map { it.fatigue })),
+        listOf(56, 28, 0).map { ago -> 1 - ago / (form.size - 1f) to if (ago == 0) "ma" else today.minusDays(ago.toLong()).format(DATE) },
+    )
     Legend(listOf(fitnessColor to "Edzettség (6 hetes átlag)", fatigueColor to "Fáradtság (1 hetes)"))
     val now = form.last()
     Text(
@@ -99,6 +106,8 @@ fun StatsContent(activities: List<Activity>) {
         Modifier.padding(bottom = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
     )
 }
+
+private val DATE = DateTimeFormatter.ofPattern("MMM d.", HU)
 
 private const val CLAUDE_REQUEST = "Csatoltam az edzésnaplómat. Elemezd: hogyan alakult a terhelésem és a fejlődésem, mire figyeljek, és mit javasolsz a következő hetekre?"
 

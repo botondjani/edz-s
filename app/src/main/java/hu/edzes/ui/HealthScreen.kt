@@ -1,5 +1,11 @@
 package hu.edzes.ui
 
+import hu.edzes.model.axis
+import hu.edzes.model.DECIMAL_STEPS
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.draw.drawBehind
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -7,7 +13,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,7 +57,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -250,7 +254,7 @@ private fun SleepDetail(nights: List<Night>, onClose: () -> Unit) {
         if (nights.size >= 2) Panel {
             val hours = remember(nights) { nights.map { Reading(it.day, it.asleepS / 3600.0) } }
             Text("Alvásidő, utolsó 30 nap", style = MaterialTheme.typography.titleMedium)
-            TrendChart(hours, null, stageColor(SleepStage.LIGHT), hours[nights.indexOf(n)]) { back = nights.size - 1 - hours.indexOf(it) }
+            TrendChart(hours, null, stageColor(SleepStage.LIGHT), hours[nights.indexOf(n)], { back = nights.size - 1 - hours.indexOf(it) }, unit = " ó")
             Text("legrövidebb ${fmtHours(nights.minOf { it.asleepS })} · leghosszabb ${fmtHours(nights.maxOf { it.asleepS })}", style = MaterialTheme.typography.bodySmall)
         }
         SchedulePanel(nights)
@@ -267,6 +271,7 @@ private fun SleepDetail(nights: List<Night>, onClose: () -> Unit) {
 @Composable
 private fun SleepPanel(nights: List<Night>, back: Int, onBack: (Int) -> Unit, onOpen: (() -> Unit)? = null) {
     val n = nights[(nights.size - 1 - back).coerceIn(nights.indices)]
+    val from = bedMinutes(n.startMs)
     Panel(Modifier.opens(onOpen)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -295,6 +300,7 @@ private fun SleepPanel(nights: List<Night>, back: Int, onBack: (Int) -> Unit, on
             Canvas(Modifier.weight(1f).height(128.dp)) {
                 val lane = size.height / SleepStage.entries.size
                 for (i in SleepStage.entries.indices) drawLine(grid, Offset(0f, (i + 0.5f) * lane), Offset(size.width, (i + 0.5f) * lane), 1f)
+                for (m in hoursBetween(from, wakeMinutes(n))) (size.width * (m - from) / (wakeMinutes(n) - from)).let { drawLine(grid, Offset(it, 0f), Offset(it, size.height), 1f) }
                 fun x(ms: Long) = size.width * (ms - n.startMs) / (n.endMs - n.startMs)
                 for (p in n.parts) drawRoundRect(
                     colors[p.stage.ordinal], Offset(x(p.startMs), p.stage.ordinal * lane + lane * 0.2f),
@@ -310,9 +316,7 @@ private fun SleepPanel(nights: List<Night>, back: Int, onBack: (Int) -> Unit, on
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp, start = if (n.parts.isEmpty()) 0.dp else 76.dp, end = if (n.parts.isEmpty()) 0.dp else 92.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            for (ms in listOf(n.startMs, n.endMs)) Text(fmtMinutes(bedMinutes(ms)), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)
-        }
+        HourLabels(from, wakeMinutes(n), Modifier.padding(top = 4.dp, start = if (n.parts.isEmpty()) 0.dp else 76.dp, end = if (n.parts.isEmpty()) 0.dp else 92.dp))
         if (onOpen != null) Row(Modifier.align(Alignment.End).padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Részletek", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             Chevron(MaterialTheme.colorScheme.primary)
@@ -331,6 +335,7 @@ private fun SchedulePanel(nights: List<Night>, onOpen: (() -> Unit)? = null) {
     val to = list.maxOf { wakeMinutes(it) }.let { Math.floorDiv(it + 59, 60) * 60 }
     val color = stageColor(SleepStage.LIGHT)
     val track = MaterialTheme.colorScheme.surfaceVariant
+    val grid = MaterialTheme.colorScheme.outlineVariant
     Panel(Modifier.opens(onOpen)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Alvásrend, utolsó 7 nap", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
@@ -346,7 +351,9 @@ private fun SchedulePanel(nights: List<Night>, onOpen: (() -> Unit)? = null) {
             val n = week[day]
             Row(Modifier.height(24.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(DAY_LETTERS[day.dayOfWeek.value - 1], Modifier.width(32.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)
-                Canvas(Modifier.weight(1f).height(12.dp)) {
+                Canvas(Modifier.weight(1f).height(24.dp).drawBehind {
+                    for (m in hoursBetween(from, to)) (size.width * (m - from) / (to - from)).let { drawLine(grid, Offset(it, 0f), Offset(it, size.height), 1f) }
+                }.padding(vertical = 6.dp)) {
                     fun x(m: Int) = size.width * (m - from) / (to - from)
                     drawRoundRect(track, cornerRadius = CornerRadius(4.dp.toPx()))
                     if (n != null) bedMinutes(n.startMs).let { b ->
@@ -357,9 +364,7 @@ private fun SchedulePanel(nights: List<Night>, onOpen: (() -> Unit)? = null) {
                 Text(n?.let { fmtHours(it.asleepS) } ?: "–", Modifier.width(72.dp).padding(start = 8.dp), style = MaterialTheme.typography.bodySmall)
             }
         }
-        Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 72.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            for (m in listOf(from, to)) Text(fmtMinutes(m), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
-        }
+        HourLabels(from, to, Modifier.padding(start = 32.dp, end = 72.dp))
     }
 }
 
@@ -386,10 +391,7 @@ private fun VitalPanel(vital: Vital, readings: List<Reading>, onOpen: (() -> Uni
             }
         }
         if (readings.size >= 2) {
-            TrendChart(readings, range, MaterialTheme.colorScheme.primary, picked, if (onOpen != null) null else { r -> picked = if (r === picked) null else r })
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                for (r in listOf(readings.first(), readings.last())) Text(r.day.format(SHORT), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
-            }
+            TrendChart(readings, range, MaterialTheme.colorScheme.primary, picked, if (onOpen != null) null else { r -> picked = if (r === picked) null else r }, vital.decimals)
             Text(
                 "legalacsonyabb ${vital.format(readings.minOf { it.value })} · legmagasabb ${vital.format(readings.maxOf { it.value })}" +
                     (range?.let { " · szokásos sáv ${vital.format(it.start)}–${vital.format(it.endInclusive)}" } ?: ""),
@@ -401,21 +403,27 @@ private fun VitalPanel(vital: Vital, readings: List<Reading>, onOpen: (() -> Uni
 
 /** Napi értékek vonala, mögötte a szokásos sávval. onPick: koppintásra a legközelebbi nap választható ki. */
 @Composable
-private fun TrendChart(readings: List<Reading>, band: ClosedFloatingPointRange<Double>?, color: Color, picked: Reading?, onPick: ((Reading) -> Unit)?) {
+private fun TrendChart(
+    readings: List<Reading>, band: ClosedFloatingPointRange<Double>?, color: Color, picked: Reading?, onPick: ((Reading) -> Unit)?,
+    decimals: Int = 1, unit: String = "",
+) {
     val first = readings.first().day
     val days = ChronoUnit.DAYS.between(first, readings.last().day).coerceAtLeast(1)
-    val lo = minOf(readings.minOf { it.value }, band?.start ?: Double.MAX_VALUE)
-    val span = (maxOf(readings.maxOf { it.value }, band?.endInclusive ?: -Double.MAX_VALUE) - lo).takeIf { it > 0 } ?: 1.0
     fun part(r: Reading) = ChronoUnit.DAYS.between(first, r.day).toFloat() / days
-    val bandColor = MaterialTheme.colorScheme.surfaceVariant
+    val scale = axis(
+        minOf(readings.minOf { it.value }, band?.start ?: Double.MAX_VALUE), maxOf(readings.maxOf { it.value }, band?.endInclusive ?: -Double.MAX_VALUE),
+        DECIMAL_STEPS.filter { decimals > 0 || it >= 1 },
+    )
+    val whole = scale.ticks.all { abs(it - it.roundToInt()) < 1e-6 }
+    val dates = (0..3).map { it * days / 3 }.distinct().map { it.toFloat() / days to first.plusDays(it).format(SHORT) }
+    val bandColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
     val surface = MaterialTheme.colorScheme.surfaceContainer
-    Canvas(
-        Modifier.fillMaxWidth().height(if (onPick == null) 104.dp else 168.dp).padding(vertical = 8.dp)
-            .let { m -> if (onPick == null) m else m.pointerInput(readings) { detectTapGestures { tap -> onPick(readings.minBy { abs(part(it) - tap.x / size.width) }) } } },
-    ) {
-        val inset = 6.dp.toPx()   // hogy a szélső pont se lógjon ki
-        fun at(r: Reading) = Offset(inset + (size.width - 2 * inset) * part(r), y(r.value, lo, span))
-        band?.let { drawRoundRect(bandColor, Offset(0f, y(it.endInclusive, lo, span)), Size(size.width, y(it.start, lo, span) - y(it.endInclusive, lo, span)), CornerRadius(4.dp.toPx())) }
+    Plot(
+        scale, { "%.${if (whole) 0 else 1}f".format(HU, it) + unit }, dates, if (onPick == null) 96.dp else 160.dp,
+        onTap = onPick?.let { pick -> { x: Float -> pick(readings.minBy { abs(part(it) - x) }) } },
+    ) { y ->
+        fun at(r: Reading) = Offset(size.width * part(r), y(r.value))
+        band?.let { drawRoundRect(bandColor, Offset(0f, y(it.endInclusive)), Size(size.width, y(it.start) - y(it.endInclusive)), CornerRadius(4.dp.toPx())) }
         val path = Path()
         readings.forEachIndexed { i, r -> at(r).let { if (i == 0) path.moveTo(it.x, it.y) else path.lineTo(it.x, it.y) } }
         drawPath(path, color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
@@ -425,4 +433,19 @@ private fun TrendChart(readings: List<Reading>, band: ClosedFloatingPointRange<D
     }
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.y(v: Double, lo: Double, span: Double) = (size.height * (1 - (v - lo) / span)).toFloat()
+/** Kerek órák egy percekben mért időszakon belül, a két szélétől legalább egy órára (ott a pontos idő áll). */
+private fun hoursBetween(from: Int, to: Int) = (Math.floorDiv(from, 60)..Math.floorDiv(to, 60)).map { it * 60 }.filter { it % 120 == 0 && it - from >= 60 && to - it >= 60 }
+
+/** Az időtengely feliratai egy sávos ábra alatt: a két széle és köztük a kerek órák. */
+@Composable
+private fun HourLabels(from: Int, to: Int, modifier: Modifier) {
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.outline)
+    val labels = (listOf(from) + hoursBetween(from, to) + to).map { it to measurer.measure(fmtMinutes(it), style) }
+    Canvas(modifier.fillMaxWidth().height(with(LocalDensity.current) { labels[0].second.size.height.toDp() })) {
+        for ((m, text) in labels) {
+            val w = text.size.width
+            drawText(text, topLeft = Offset((size.width * (m - from) / (to - from) - w / 2f).coerceAtMost(size.width - w).coerceAtLeast(0f), 0f))
+        }
+    }
+}

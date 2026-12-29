@@ -242,7 +242,7 @@ class AppSmokeTest {
         await { runCatching { rule.onNodeWithText("Hőtérkép").performScrollTo().assertIsDisplayed() }.isSuccess }
         repeat(10) { rule.waitForIdle(); Thread.sleep(50) }
         shot("foci-hoterkep")
-        rule.onNodeWithText("Tempó").assertDoesNotExist()
+        rule.onNodeWithText("Tempó", substring = true).assertDoesNotExist()
         rule.onNodeWithText("Bezárás").performScrollTo().performClick()
         await { rule.onAllNodesWithText("Bezárás").fetchSemanticsNodes().isEmpty() }
     }
@@ -363,6 +363,8 @@ class AppSmokeTest {
         rule.onNodeWithText("Statisztika").performClick()
         rule.onNodeWithText("Edzettség és fáradtság").performScrollTo().assertIsDisplayed()
         shot("statisztika")
+        rule.onNodeWithText("Edzettség (6 hetes átlag)", substring = true).performScrollTo()
+        shot("statisztika-lent")
         val report = runBlocking { hu.edzes.ui.buildReport(app, 4) }
         assertTrue(report, "Futás: 6 × 400 m / 90 mp" in report && "- Gyors: 4" in report && "Súlyzós edzés: Felsőtest A" in report)
         tab("Edzés")

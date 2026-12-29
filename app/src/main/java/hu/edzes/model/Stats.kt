@@ -153,15 +153,15 @@ fun haversineM(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
 }
 
 /** Tempó (mp/km) kb. 30 mp-es ablakokban a GPS pontokból: (idő ms, szélesség, hosszúság). Az álló szakaszok kimaradnak. */
-fun paceSeries(points: List<Triple<Long, Double, Double>>): List<Float> {
-    val out = mutableListOf<Float>()
+fun paceSeries(points: List<Triple<Long, Double, Double>>): List<Pair<Long, Float>> {
+    val out = mutableListOf<Pair<Long, Float>>()
     var start = 0
     var dist = 0.0
     for (i in 1 until points.size) {
         dist += haversineM(points[i - 1].second, points[i - 1].third, points[i].second, points[i].third)
         val ms = points[i].first - points[start].first
         if (ms >= 30_000) {
-            if (dist >= 15) out += (ms / dist).toFloat()
+            if (dist >= 15) out += (points[start].first + ms / 2) to (ms / dist).toFloat()
             start = i; dist = 0.0
         }
     }

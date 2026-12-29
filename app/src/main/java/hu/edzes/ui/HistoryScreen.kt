@@ -1,5 +1,8 @@
 package hu.edzes.ui
 
+import hu.edzes.model.minuteTicks
+import hu.edzes.model.isRide
+import hu.edzes.model.PACE_STEPS
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -172,8 +175,16 @@ private class Curves(points: List<TrackPoint>, sport: String) {
     private val track = points.filter { it.lat != null && it.lon != null }.map { Triple(it.timeMs, it.lat!!, it.lon!!) }
     val route = track.map { it.second to it.third }
     val heat = if (sport == "football") heatmap(track) else null
-    val pace = if (heat != null) emptyList() else paceSeries(track).filter { it < 1200 }   // 20 perc/km fölött állásnak számít
-    val hr = points.mapNotNull { it.hr?.toFloat() }
+
+    private val start = points.minOfOrNull { it.timeMs } ?: 0
+    private val length = ((points.maxOfOrNull { it.timeMs } ?: 0) - start).coerceAtLeast(1)
+    private fun at(ms: Long) = (ms - start).toFloat() / length
+
+    /** A sport mértékegységében: perc/km vagy perc/100 m (másodpercben), illetve km/h. 20 perc/km fölött állásnak számít. */
+    val pace = if (heat != null) emptyList() else paceSeries(track).filter { it.second < 1200 }
+        .map { (ms, s) -> at(ms) to if (isRide(sport)) 3600 / s else if (sport == "swim") s / 10 else s }
+    val hr = points.filter { it.hr != null }.map { at(it.timeMs) to it.hr!!.toFloat() }
+    val minutes = (length / 60_000.0).let { m -> minuteTicks(m).map { (it / m).toFloat() to "$it p" } }
 }
 
 /**
@@ -275,11 +286,15 @@ fun ActivityDialog(a: Activity, onDismiss: () -> Unit) {
                     if (heat != null) Text("Minél sötétebb, annál több időt töltöttél ott.", style = MaterialTheme.typography.bodySmall)
                     val pace = c.pace
                     if (pace.size >= 2) {
-                        Section(if (a.sport == "bike") "Sebesség" else "Tempó")
-                        LineChart(listOf(sportColor(a.sport) to pace), invert = true)
+                        val ride = isRide(a.sport)
+                        val low = pace.minOf { it.second }
+                        val high = pace.maxOf { it.second }
+                        fun show(v: Float) = if (ride) "%.1f".format(HU, v) else fmtClock(v.toLong())
+                        Section((if (ride) "Sebesség" else "Tempó") + " (${paceUnit(a.sport)})")
+                        if (ride) LineChart(listOf(sportColor(a.sport) to pace), c.minutes)
+                        else LineChart(listOf(sportColor(a.sport) to pace), c.minutes, PACE_STEPS, invert = true) { fmtClock(it.toLong()) }
                         Text(
-                            "leggyorsabb ${fmtPace(pace.min().toInt(), a.sport)} · leglassabb ${fmtPace(pace.max().toInt(), a.sport)}" +
-                                if (a.sport == "bike") " km/h" else " /km",
+                            "leggyorsabb ${show(if (ride) high else low)} · leglassabb ${show(if (ride) low else high)}",
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
@@ -292,9 +307,9 @@ fun ActivityDialog(a: Activity, onDismiss: () -> Unit) {
                 )
                 val hr = c?.hr.orEmpty()
                 if (hr.size >= 2) {
-                    Section("Pulzus")
-                    LineChart(listOf(MaterialTheme.colorScheme.error to hr))
-                    Text("legalacsonyabb ${hr.min().toInt()} · legmagasabb ${hr.max().toInt()}", style = MaterialTheme.typography.bodySmall)
+                    Section("Pulzus (bpm)")
+                    LineChart(listOf(MaterialTheme.colorScheme.error to hr), c!!.minutes)
+                    Text("legalacsonyabb ${hr.minOf { it.second }.toInt()} · legmagasabb ${hr.maxOf { it.second }.toInt()}", style = MaterialTheme.typography.bodySmall)
                 }
                 zoneSeconds(a.hrHist, maxHr)?.let { z ->
                     Section("Idő a zónákban")

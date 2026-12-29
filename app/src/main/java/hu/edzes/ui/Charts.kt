@@ -1,5 +1,19 @@
 package hu.edzes.ui
 
+import hu.edzes.model.axis
+import hu.edzes.model.HOUR_STEPS
+import hu.edzes.model.DECIMAL_STEPS
+import hu.edzes.model.Axis
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -34,46 +48,80 @@ import kotlin.math.roundToInt
 /** Zónaszínek, index = zóna (0 = Z1 alatt). */
 val ZONE_COLORS = listOf(Color(0xFF9E9E9E), Color(0xFF42A5F5), Color(0xFF66BB6A), Color(0xFFFFCA28), Color(0xFFFF7043), Color(0xFFE53935))
 
-private val CHART = Modifier.fillMaxWidth().height(120.dp).padding(vertical = 4.dp)
-
-/** Egy vagy több vonal közös függőleges skálán. invert: a kisebb érték van felül (tempónál a gyorsabb). */
+/**
+ * Egy diagram kerete: oldalt az értékek, alul az idő beosztása, halvány vízszintes vonalakkal.
+ * xLabels: hol (0–1) és mi álljon alul. A draw a rajzterületen belül kapja meg, melyik érték milyen magasra esik.
+ */
 @Composable
-fun LineChart(series: List<Pair<Color, List<Float>>>, invert: Boolean = false) {
+fun Plot(
+    axis: Axis, yLabel: (Double) -> String, xLabels: List<Pair<Float, String>>, height: Dp = 120.dp, invert: Boolean = false,
+    onTap: ((Float) -> Unit)? = null, draw: DrawScope.(y: (Double) -> Float) -> Unit,
+) {
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.outline)
+    val grid = MaterialTheme.colorScheme.outlineVariant
+    val values = axis.ticks.map { measurer.measure(yLabel(it), style) }
+    val times = xLabels.map { (at, text) -> at to measurer.measure(text, style) }
+    val line = values[0].size.height
+    val left = with(LocalDensity.current) { values.maxOf { it.size.width } + 8.dp.toPx() }
+    val total = height + with(LocalDensity.current) { (line * 1.5f).toDp() } + 4.dp
+    val tap by rememberUpdatedState(onTap)
+    Canvas(
+        Modifier.padding(vertical = 4.dp).fillMaxWidth().height(total).then(
+            if (onTap == null) Modifier else Modifier.pointerInput(left) { detectTapGestures { p -> tap?.invoke(((p.x - left) / (size.width - left)).coerceIn(0f, 1f)) } },
+        ),
+    ) {
+        val top = line / 2f
+        val bottom = line + 4.dp.toPx()
+        val h = size.height - top - bottom
+        fun y(v: Double) = (h * ((v - axis.lo) / (axis.hi - axis.lo)).let { if (invert) it else 1 - it }).toFloat()
+        axis.ticks.forEachIndexed { i, v ->
+            drawLine(grid, Offset(left, top + y(v)), Offset(size.width, top + y(v)), 1f)
+            drawText(values[i], topLeft = Offset(left - 8.dp.toPx() - values[i].size.width, top + y(v) - line / 2f))
+        }
+        for ((at, text) in times) {
+            val w = text.size.width
+            drawText(text, topLeft = Offset((left + at * (size.width - left) - w / 2f).coerceAtMost(size.width - w).coerceAtLeast(left), size.height - text.size.height))
+        }
+        inset(left, top, 0f, bottom) { draw { v -> y(v) } }
+    }
+}
+
+/** Egy vagy több vonal közös skálán; a pontok (hol: 0–1, érték). invert: a kisebb érték van felül (tempónál a gyorsabb). */
+@Composable
+fun LineChart(
+    series: List<Pair<Color, List<Pair<Float, Float>>>>, xLabels: List<Pair<Float, String>>,
+    steps: List<Double> = DECIMAL_STEPS.filter { it >= 1 }, invert: Boolean = false, yLabel: (Double) -> String = { "${it.roundToInt()}" },
+) {
     val all = series.flatMap { it.second }
     if (all.size < 2) return
-    val lo = all.min()
-    val span = (all.max() - lo).takeIf { it > 0 } ?: 1f
-    Canvas(CHART) {
-        for ((color, values) in series) {
-            if (values.size < 2) continue
+    Plot(axis(all.minOf { it.second }.toDouble(), all.maxOf { it.second }.toDouble(), steps), yLabel, xLabels, invert = invert) { y ->
+        for ((color, points) in series) {
             val path = Path()
-            values.forEachIndexed { i, v ->
-                val x = size.width * i / (values.size - 1)
-                val f = (v - lo) / span
-                val y = size.height * (if (invert) f else 1 - f)
-                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-            }
+            points.forEachIndexed { i, (x, v) -> if (i == 0) path.moveTo(x * size.width, y(v.toDouble())) else path.lineTo(x * size.width, y(v.toDouble())) }
             drawPath(path, color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
     }
 }
 
-/** Halmozott oszlopok (pl. hetek), az oszlopon belüli részek a megadott színekkel. */
+/** Halmozott oszlopok hetenként, másodpercben; az oszlopon belüli részek a megadott színekkel. */
 @Composable
-fun StackedBars(bars: List<List<Float>>, colors: List<Color>) {
+fun StackedBars(bars: List<List<Float>>, colors: List<Color>, xLabels: List<Pair<Float, String>>) {
     val top = bars.maxOfOrNull { it.sum() }?.takeIf { it > 0 } ?: return
-    Canvas(CHART) {
+    Plot(axis(0.0, top.toDouble(), HOUR_STEPS), { fmtAxisHours(it.toInt()) }, xLabels) { yOf ->
         val slot = size.width / bars.size
         bars.forEachIndexed { i, parts ->
-            var y = size.height
+            var sum = 0.0
             parts.forEachIndexed { j, v ->
-                val h = size.height * v / top
-                y -= h
-                drawRect(colors[j], Offset(i * slot + slot * 0.2f, y), Size(slot * 0.6f, h))
+                val base = yOf(sum)
+                sum += v
+                drawRect(colors[j], Offset(i * slot + slot * 0.2f, yOf(sum)), Size(slot * 0.6f, base - yOf(sum)))
             }
         }
     }
 }
+
+private fun fmtAxisHours(s: Int) = if (s == 0) "0" else if (s % 3600 == 0) "${s / 3600} ó" else fmtHours(s)
 
 private val ZONE_NAMES = listOf("Nagyon könnyű", "Könnyű", "Közepes", "Kemény", "Maximális")
 

@@ -412,7 +412,8 @@ class LogicTest {
         val pts = (0..100).map { Triple(it * 1000L, 47.0 + it * 0.0001, 19.0) }
         val pace = paceSeries(pts)
         assertEquals(3, pace.size)
-        assertEquals(90f, pace[0], 1f)
+        assertEquals(90f, pace[0].second, 1f)
+        assertEquals(15_000L, pace[0].first)
         assertEquals(11.1, haversineM(47.0, 19.0, 47.0001, 19.0), 0.1)
     }
 
@@ -617,5 +618,15 @@ class LogicTest {
         val list = (13L downTo 0L).map { hu.edzes.model.Reading(today.minusDays(it), if (it < 7) 52.0 else 56.0) }
         assertEquals(52.0 to 56.0, hu.edzes.model.weekVsBefore(list, today))
         assertEquals(null, hu.edzes.model.weekVsBefore(list.takeLast(9), today))
+    }
+
+    @Test fun `diagramok kerek beosztasa`() {
+        assertEquals(listOf(52.0, 54.0, 56.0, 58.0, 60.0, 62.0), hu.edzes.model.axis(53.0, 61.0).ticks)
+        val pace = hu.edzes.model.axis(285.0, 372.0, hu.edzes.model.PACE_STEPS)
+        assertEquals(listOf(270.0, 300.0, 330.0, 360.0, 390.0), pace.ticks)
+        assertEquals(listOf(0.0, 3600.0, 7200.0, 10800.0, 14400.0), hu.edzes.model.axis(0.0, 13000.0, hu.edzes.model.HOUR_STEPS).ticks)
+        assertEquals(listOf(55.0, 56.0), hu.edzes.model.axis(55.0, 55.0, listOf(1.0, 2.0)).ticks)   // egyetlen érték
+        assertEquals(listOf(0, 15, 30, 45), hu.edzes.model.minuteTicks(52.0))
+        assertEquals(listOf(0, 1, 2), hu.edzes.model.minuteTicks(2.5))
     }
 }
