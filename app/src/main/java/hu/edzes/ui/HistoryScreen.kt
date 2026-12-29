@@ -4,6 +4,11 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -69,7 +74,9 @@ import hu.edzes.player.Player
 import androidx.compose.runtime.collectAsState
 import java.time.YearMonth
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
@@ -137,9 +144,9 @@ fun ActivityRow(a: Activity, onClick: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Text(
+        if (a.stravaId != null) Icon(Icons.Default.CheckCircle, "Fent van a Stravában", Modifier.size(20.dp), tint = Color(0xFF2E9E44))
+        else Text(
             when {
-                a.stravaId != null -> "Strava ✓"
                 a.stravaError != null -> "Strava ⚠"
                 a.needsRoute -> "Útvonal?"
                 else -> ""
@@ -160,14 +167,25 @@ fun StatGrid(a: Activity, modifier: Modifier = Modifier) = Row(modifier.fillMaxW
 
 private fun ExerciseRoute.points() = route.map { TrackPoint(it.time.toEpochMilli(), it.latitude, it.longitude, it.altitude?.inMeters) }
 
+/** Ami a térképhez és a görbékhez kell, előre kiszámolva (háttérszálon, hogy a képernyő ne akadjon). */
+private class Curves(points: List<TrackPoint>, sport: String) {
+    private val track = points.filter { it.lat != null && it.lon != null }.map { Triple(it.timeMs, it.lat!!, it.lon!!) }
+    val route = track.map { it.second to it.third }
+    val heat = if (sport == "football") heatmap(track) else null
+    val pace = if (heat != null) emptyList() else paceSeries(track).filter { it < 1200 }   // 20 perc/km fölött állásnak számít
+    val hr = points.mapNotNull { it.hr?.toFloat() }
+}
+
 /**
- * Az edzés GPS- és pulzuspontjai, és hogy az útvonalhoz kell-e még engedély. Az útvonal az appból, a Health Connectből vagy
+ * Az edzés GPS- és pulzuspontjai, és hogy az útvonalhoz kell-e még engedély. Az útvonalat azonnal átadja, a pulzussal kiegészítve újra. Az útvonal az appból, a Health Connectből vagy
  * a Stravából jön; a források egymástól függetlenek, így az egyik hibája nem viszi el a többit.
  */
-private suspend fun loadPoints(ctx: Context, a: Activity): Pair<List<TrackPoint>, Boolean> {
+private suspend fun loadPoints(ctx: Context, a: Activity, show: suspend (List<TrackPoint>, Boolean) -> Unit) {
     suspend fun <T> attempt(block: suspend () -> T): T? = try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
-    val hc = attempt { Hc(ctx).takeIf { Hc.available(ctx) && it.granted() } }
     var gps = Tracks.read(ctx, a.id)
+    if (gps.isNotEmpty()) show(gps, false)
+    if (gps.any { it.hr != null }) return
+    val hc = attempt { Hc(ctx).takeIf { Hc.available(ctx) && it.granted() } }
     var consent = false
     if (gps.isEmpty() && hc != null && a.hcId != null) when (val r = attempt { hc.route(a.hcId) }) {
         is ExerciseRouteResult.Data -> gps = r.exerciseRoute.points()
@@ -177,9 +195,15 @@ private suspend fun loadPoints(ctx: Context, a: Activity): Pair<List<TrackPoint>
     val strava = Strava(ctx)
     if (gps.isEmpty() && a.stravaId != null && strava.connected && isCardio(a.sport))
         gps = attempt { strava.route(a.stravaId, a.startMs) }.orEmpty().also { Tracks.write(ctx, a.id, it) }
-    if (gps.any { it.hr != null } || hc == null) return gps to (consent && gps.isEmpty())
+    consent = consent && gps.isEmpty()
+    show(gps, consent)
+    if (gps.any { it.hr != null } || hc == null) return
     val hr = attempt { hc.heartRates(a.startMs, a.startMs + a.durationS * 1000L) }.orEmpty()
-    return mergePoints(gps, hr) to (consent && gps.isEmpty())
+    if (hr.isEmpty()) return
+    val merged = mergePoints(gps, hr)
+    show(merged, consent)
+    // Egy nap múlva az óra minden pulzusadata megérkezett: a kész görbét elmentjük, legközelebb azonnal megnyílik.
+    if (gps.isNotEmpty() && merged.any { it.hr != null } && System.currentTimeMillis() - a.startMs > 86_400_000L) Tracks.write(ctx, a.id, merged)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -189,7 +213,8 @@ fun ActivityDialog(a: Activity, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var logs by remember(a.id) { mutableStateOf(emptyList<SetLog>()) }
-    var points by remember(a.id) { mutableStateOf(emptyList<TrackPoint>()) }
+    var curves by remember(a.id) { mutableStateOf<Curves?>(null) }
+    var loading by remember(a.id) { mutableStateOf(true) }
     var needsConsent by remember(a.id) { mutableStateOf(false) }
     var reload by remember(a.id) { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
@@ -198,7 +223,14 @@ fun ActivityDialog(a: Activity, onDismiss: () -> Unit) {
     val feedback by remember(a.id) { ctx.dao.feedback(a.id) }.collectAsState(null)
     LaunchedEffect(a.id, reload) {
         logs = ctx.dao.setLogs(a.id)
-        loadPoints(ctx, a).let { points = it.first; needsConsent = it.second }
+        loading = true
+        withContext(Dispatchers.IO) {
+            loadPoints(ctx, a) { points, consent ->
+                val c = Curves(points, a.sport)
+                withContext(Dispatchers.Main) { curves = c; needsConsent = consent }
+            }
+        }
+        loading = false
     }
     val showRoute = rememberLauncherForActivityResult(ExerciseRouteRequestContract()) { route ->
         if (route != null) { Tracks.write(ctx, a.id, route.points()); reload++ }
@@ -235,14 +267,13 @@ fun ActivityDialog(a: Activity, onDismiss: () -> Unit) {
 
                 feedback?.let { Text("Nehézség: ${DIFFICULTY[it.difficulty - 1].lowercase()}" + (it.note?.let { n -> ". $n" } ?: ""), Modifier.padding(top = 8.dp)) }
 
-                val gps = points.filter { it.lat != null && it.lon != null }
-                if (gps.size >= 2) {
-                    val track = gps.map { Triple(it.timeMs, it.lat!!, it.lon!!) }
-                    val heat = remember(points) { if (a.sport == "football") heatmap(track) else null }
+                val c = curves
+                if (c != null && c.route.size >= 2) {
+                    val heat = c.heat
                     Section(if (heat != null) "Hőtérkép" else "Útvonal")
-                    RouteMap(gps.map { it.lat!! to it.lon!! }, sportColor(a.sport), heat)
+                    RouteMap(c.route, sportColor(a.sport), heat)
                     if (heat != null) Text("Minél sötétebb, annál több időt töltöttél ott.", style = MaterialTheme.typography.bodySmall)
-                    val pace = if (heat != null) emptyList() else paceSeries(track).filter { it < 1200 }   // 20 perc/km fölött állásnak számít
+                    val pace = c.pace
                     if (pace.size >= 2) {
                         Section(if (a.sport == "bike") "Sebesség" else "Tempó")
                         LineChart(listOf(sportColor(a.sport) to pace), invert = true)
@@ -253,12 +284,13 @@ fun ActivityDialog(a: Activity, onDismiss: () -> Unit) {
                         )
                     }
                 }
+                else if (loading) Text("Útvonal és pulzus betöltése…", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
                 else if (needsConsent) FilledTonalButton(onClick = { showRoute.launch(a.hcId!!) }, Modifier.padding(top = 12.dp)) { Text("Útvonal megjelenítése") }
                 else if (a.source != "app" && !stravaConnected && a.sport in setOf("run", "bike", "walk")) Text(
                     "Ha ezt az edzést a Strava rögzítette, a térképhez kösd össze a Stravát a Beállításokban.",
                     Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
                 )
-                val hr = points.mapNotNull { it.hr?.toFloat() }
+                val hr = c?.hr.orEmpty()
                 if (hr.size >= 2) {
                     Section("Pulzus")
                     LineChart(listOf(MaterialTheme.colorScheme.error to hr))

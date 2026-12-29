@@ -11,6 +11,7 @@ import hu.edzes.data.Activity
 import hu.edzes.data.DONE
 import hu.edzes.data.EdzesDao
 import hu.edzes.data.SKIPPED
+import hu.edzes.data.Sessions
 import hu.edzes.data.SetLog
 import hu.edzes.data.Tracks
 import hu.edzes.model.dayOfMs
@@ -130,11 +131,14 @@ object Sync {
         val dao = ctx.dao
         val since = Instant.now().minus(WINDOW_DAYS, ChronoUnit.DAYS)
         val existing = dao.activitiesSince(since.toEpochMilli() - DAY_MS).toMutableList()
+        // Amit az app éppen mér (vagy félbemaradt), azt az óra saját felvételeként még nem vesszük át: mentés után párosul.
+        val active = Sessions.load(ctx)
         var added = 0
         for (s in hc.sessions(since)) {
             if (existing.any { it.hcId == s.metadata.id }) continue
             val startMs = s.startTime.toEpochMilli()
             val durationS = ChronoUnit.SECONDS.between(s.startTime, s.endTime).toInt()
+            if (active != null && overlaps(active.startMs, ((active.savedMs - active.startMs) / 1000).toInt(), startMs, durationS)) continue
             val i = existing.indexOfFirst { overlaps(it.startMs, it.durationS, startMs, durationS) }
             // Ugyanarról az edzésről már van Health Connect-rekordunk: a második csak dupla lenne.
             if (i >= 0 && existing[i].hcId != null) continue

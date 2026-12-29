@@ -47,10 +47,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Cache
+import okhttp3.CacheControl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
 /** OpenStreetMap térképcsempék, a szabályzatuk szerint: saját User-Agent, helyi gyorsítótár, csak az éppen látható rész. */
@@ -62,7 +64,9 @@ object Tiles {
 
     private suspend fun download(ctx: Context, zoom: Int, x: Int, y: Int): ByteArray? = withContext(Dispatchers.IO) {
         val http = client ?: OkHttpClient.Builder().cache(Cache(File(ctx.cacheDir, "terkep"), 50L shl 20)).build().also { client = it }
-        val request = Request.Builder().url("https://tile.openstreetmap.org/$zoom/$x/$y.png").header("User-Agent", "hu.edzes Android app").build()
+        val request = Request.Builder().url("https://tile.openstreetmap.org/$zoom/$x/$y.png").header("User-Agent", "hu.edzes Android app")
+            // A már letöltött csempe egy hónapig jó, ne kelljen a hálózatra várni miatta.
+            .cacheControl(CacheControl.Builder().maxStale(30, TimeUnit.DAYS).build()).build()
         try {
             http.newCall(request).execute().use { if (it.isSuccessful) it.body.bytes() else null }
         } catch (e: IOException) {

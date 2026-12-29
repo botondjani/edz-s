@@ -192,11 +192,11 @@ private fun DetailPage(title: String, scroll: ScrollState, onClose: () -> Unit, 
 
 /** Egy sor a részletekben: név, érték, és halványan mellette, amihez mérjük. */
 @Composable
-private fun DetailRow(label: String, value: String, note: String = "", modifier: Modifier = Modifier) =
+private fun DetailRow(label: String, value: String, note: String? = null, modifier: Modifier = Modifier) =
     Row(modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         Text(value, style = MaterialTheme.typography.titleSmall)
-        if (note.isNotEmpty()) Text(note, Modifier.width(116.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+        if (note != null) Text(note, Modifier.width(116.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
     }
 
 @Composable
@@ -219,7 +219,7 @@ private fun VitalDetail(vital: Vital, readings: List<Reading>, onClose: () -> Un
     val range = normalRange(vital, readings)
     Panel {
         Text("Naponta", style = MaterialTheme.typography.titleMedium)
-        readings.asReversed().forEach { r -> DetailRow(fmtDay(r.day), "${vital.format(r.value)} ${vital.unit}", range?.let { verdict(r.value, it)?.replace("szokatlanul ", "") }.orEmpty()) }
+        readings.asReversed().forEach { r -> DetailRow(fmtDay(r.day), "${vital.format(r.value)} ${vital.unit}", range?.let { verdict(r.value, it)?.replace("szokatlanul ", "").orEmpty() }) }
     }
 }
 

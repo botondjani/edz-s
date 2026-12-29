@@ -3,6 +3,8 @@ package hu.edzes
 import android.Manifest
 import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -81,7 +83,7 @@ class AppSmokeTest {
             if (condition()) return
             Thread.sleep(20)
         }
-        error("A feltétel 5 mp alatt sem teljesült")
+        error("A feltétel 5 mp alatt sem teljesült. A képernyőn:\n" + rule.onAllNodes(isRoot()).printToString(Int.MAX_VALUE))
     }
 
     private fun idle(seconds: Long) {
