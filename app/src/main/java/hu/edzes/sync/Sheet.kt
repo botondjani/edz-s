@@ -38,7 +38,7 @@ import java.time.LocalDate
  * assets/tabla.json fájljából vagy a Beállításokból jön.
  */
 object Sheet {
-    @Serializable data class Config(val url: String, val kulcs: String)
+    @Serializable data class Config(val url: String, val kulcs: String, val nev: String = "")
 
     private const val DAYS = 14L
     private val json = Json { ignoreUnknownKeys = true }

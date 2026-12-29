@@ -20,6 +20,7 @@ import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import hu.edzes.model.Health
+import hu.edzes.model.HealthState
 import hu.edzes.model.Night
 import hu.edzes.model.Reading
 import hu.edzes.model.SleepPart
@@ -27,13 +28,18 @@ import hu.edzes.model.SleepStage
 import hu.edzes.model.Vital
 import hu.edzes.model.daily
 import hu.edzes.model.mainNights
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import java.time.Instant
 import java.time.LocalDate
 import java.time.Period
 import kotlin.reflect.KClass
 
-class Hc(ctx: Context) {
-    private val client = HealthConnectClient.getOrCreate(ctx)
+class Hc(private val client: HealthConnectClient) {
+    constructor(ctx: Context) : this(HealthConnectClient.getOrCreate(ctx))
 
     suspend fun granted() = client.permissionController.getGrantedPermissions().containsAll(PERMS)
 
@@ -92,10 +98,13 @@ class Hc(ctx: Context) {
         return "${list.size} edzés látszik az elmúlt 30 napból. Forrás: " + list.map { it.metadata.dataOrigin.packageName }.distinct().joinToString()
     }
 
-    /** Alvás és életjelek az utolsó 30 napból; csak azt olvassuk, amihez engedély van. null = semmihez nincs. */
-    suspend fun health(): Health? {
+    /**
+     * Alvás és életjelek az utolsó 30 napból; csak azt olvassuk, amihez engedély van. Minden adat külön érkezik és azonnal megjelenik,
+     * így egy lassú vagy hibás rész nem viszi el a többit. Egy szálon (a fő szálon) hívandó.
+     */
+    suspend fun health(onChange: (HealthState) -> Unit): Unit = coroutineScope {
         val granted = client.permissionController.getGrantedPermissions()
-        if (HEALTH.none { it in granted }) return null
+        if (HEALTH.none { it in granted }) return@coroutineScope onChange(HealthState(null, loading = false))
         val from = Instant.now().minusSeconds(30 * 86400L)
         suspend fun <T : Record> read(type: KClass<T>): List<T> {
             if (HealthPermission.getReadPermission(type) !in granted) return emptyList()
@@ -108,28 +117,53 @@ class Hc(ctx: Context) {
             } while (token != null)
             return out
         }
-        val nights = read(SleepSessionRecord::class).map { s ->
-            Night(s.startTime.toEpochMilli(), s.endTime.toEpochMilli(), s.stages.mapNotNull { p -> stageOf(p.stage)?.let { SleepPart(it, p.startTime.toEpochMilli(), p.endTime.toEpochMilli()) } })
+
+        var nights = emptyList<Night>()
+        val vitals = sortedMapOf<Vital, List<Reading>>()
+        val problems = mutableListOf<String>()
+        var waiting = 1 + Vital.entries.size
+        fun publish() = onChange(HealthState(Health(nights, vitals.toMap(), !granted.containsAll(HEALTH)), loading = waiting > 0, problems.toList()))
+        fun part(name: String, block: suspend () -> Unit) = launch {
+            try {
+                withTimeout(PART_TIMEOUT_MS) { block() }
+            } catch (e: TimeoutCancellationException) {
+                problems += "$name: ${PART_TIMEOUT_MS / 1000} mp alatt sem érkezett meg"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                problems += "$name: ${e.message ?: e.javaClass.simpleName}"
+            }
+            waiting--
+            publish()
         }
-        val midnight = LocalDate.now().atStartOfDay()   // a mai energia még nem teljes nap
-        val energy = if (HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class) !in granted) emptyList() else client.aggregateGroupByPeriod(
+        publish()
+        part("Alvás") {
+            nights = mainNights(read(SleepSessionRecord::class).map { s ->
+                Night(s.startTime.toEpochMilli(), s.endTime.toEpochMilli(), s.stages.mapNotNull { p -> stageOf(p.stage)?.let { SleepPart(it, p.startTime.toEpochMilli(), p.endTime.toEpochMilli()) } })
+            })
+        }
+        for (v in Vital.entries) part(v.label) {
+            vitals[v] = when (v) {
+                Vital.RESTING_HR -> daily(read(RestingHeartRateRecord::class).map { it.time to it.beatsPerMinute.toDouble() })
+                Vital.HRV -> daily(read(HeartRateVariabilityRmssdRecord::class).map { it.time to it.heartRateVariabilityMillis })
+                Vital.BREATHING -> daily(read(RespiratoryRateRecord::class).map { it.time to it.rate })
+                Vital.VO2MAX -> daily(read(Vo2MaxRecord::class).map { it.time to it.vo2MillilitersPerMinuteKilogram })
+                Vital.WEIGHT -> daily(read(WeightRecord::class).map { it.time to it.weight.inKilograms })
+                Vital.ENERGY -> if (HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class) in granted) energy() else emptyList()
+            }
+        }
+    }
+
+    /** Napi energia; a mai nap még nem teljes, ezért kimarad. */
+    private suspend fun energy(): List<Reading> {
+        val midnight = LocalDate.now().atStartOfDay()
+        return client.aggregateGroupByPeriod(
             AggregateGroupByPeriodRequest(setOf(TotalCaloriesBurnedRecord.ENERGY_TOTAL), TimeRangeFilter.between(midnight.minusDays(30), midnight), Period.ofDays(1)),
         ).mapNotNull { d -> d.result[TotalCaloriesBurnedRecord.ENERGY_TOTAL]?.let { Reading(d.startTime.toLocalDate(), it.inKilocalories) } }
-        return Health(
-            mainNights(nights),
-            linkedMapOf(
-                Vital.RESTING_HR to daily(read(RestingHeartRateRecord::class).map { it.time to it.beatsPerMinute.toDouble() }),
-                Vital.HRV to daily(read(HeartRateVariabilityRmssdRecord::class).map { it.time to it.heartRateVariabilityMillis }),
-                Vital.BREATHING to daily(read(RespiratoryRateRecord::class).map { it.time to it.rate }),
-                Vital.VO2MAX to daily(read(Vo2MaxRecord::class).map { it.time to it.vo2MillilitersPerMinuteKilogram }),
-                Vital.WEIGHT to daily(read(WeightRecord::class).map { it.time to it.weight.inKilograms }),
-                Vital.ENERGY to energy,
-            ),
-            missingPermission = !granted.containsAll(HEALTH),
-        )
     }
 
     companion object {
+        private const val PART_TIMEOUT_MS = 30_000L
         val PERMS = setOf(
             HealthPermission.getReadPermission(ExerciseSessionRecord::class),
             HealthPermission.getReadPermission(HeartRateRecord::class),

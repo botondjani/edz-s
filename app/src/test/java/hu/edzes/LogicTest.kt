@@ -596,4 +596,19 @@ class LogicTest {
             assertEquals(3, w.steps().count { it.exercise == w.blocks.last().blocks.first().name })
         }
     }
+
+    @Test fun `naplo nyito mondatai`() {
+        fun act(date: String, source: String = "app", km: Double? = null) = Activity(source = source, sport = "run", title = "F",
+            startMs = LocalDate.parse(date).atTime(10, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(), durationS = 3000, distanceM = km?.times(1000))
+        val today = LocalDate.parse("2026-12-29")   // kedd
+        val list = listOf(act("2026-10-20"), act("2026-11-20"), act("2026-11-30"), act("2026-12-14"), act("2026-12-22", km = 8.04), act("2026-12-23", "hc", 12.0))
+        assertEquals(
+            listOf("Decemberben eddig 3 edzésed volt, összesen 2 óra 30 perc", "Ez 2 edzéssel több, mint novemberben ugyaneddig a napig.",
+                "2 hete egyetlen hetet sem hagytál ki.", "Leghosszabb futásod itt: 8,0 km (2026-12-22)."),
+            hu.edzes.model.diaryStory(list, today),
+        )
+        assertEquals(listOf("Decemberben még nem edzettél"), hu.edzes.model.diaryStory(emptyList(), today))
+        assertEquals("Jó reggelt, Anna!", hu.edzes.model.greeting(7, "Anna"))
+        assertEquals("Szia!", hu.edzes.model.greeting(13, ""))
+    }
 }

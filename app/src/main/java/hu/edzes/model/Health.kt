@@ -54,6 +54,9 @@ fun daily(values: List<Pair<Instant, Double>>): List<Reading> =
 
 class Health(val nights: List<Night>, val vitals: Map<Vital, List<Reading>>, val missingPermission: Boolean = false)
 
+/** A beolvasás állása. health = null: nincs engedély vagy nincs Health Connect. problems: ami nem jött be, okkal. */
+class HealthState(val health: Health? = null, val loading: Boolean = true, val problems: List<String> = emptyList())
+
 /** A saját szokásos sáv az utolsó mérés előtti napokból: átlag ± 1,5 szórás. Egy hétnél kevesebb adatból nincs. */
 fun normalRange(vital: Vital, readings: List<Reading>): ClosedFloatingPointRange<Double>? {
     val v = readings.dropLast(1).map { it.value }

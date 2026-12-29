@@ -60,6 +60,7 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:5.3.2")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("androidx.health.connect:connect-testing:1.0.0-alpha03")
     testImplementation("org.robolectric:robolectric:4.17")
     testImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation("io.github.takahirom.roborazzi:roborazzi:1.78.0")

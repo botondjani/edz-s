@@ -28,6 +28,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -53,9 +54,11 @@ import hu.edzes.model.sportName
 import hu.edzes.model.steps
 import hu.edzes.model.summary
 import hu.edzes.sync.Hc
+import hu.edzes.sync.Sheet
 import hu.edzes.sync.Sync
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -76,6 +79,7 @@ import hu.edzes.data.Planned
 import hu.edzes.data.Sessions
 import hu.edzes.model.DAY_LETTERS
 import hu.edzes.model.easyDayHint
+import hu.edzes.model.greeting
 import hu.edzes.model.monday
 import hu.edzes.model.weekSummary
 import hu.edzes.player.Player
@@ -90,6 +94,9 @@ fun TodayScreen() {
     val start = rememberStarter()
     val today = LocalDate.now()
     val syncing by Sync.running.collectAsState()
+    val health by HealthData.state.collectAsState()
+    LaunchedEffect(syncing) { if (!syncing) HealthData.refresh(ctx) }
+    val name = remember { Sheet.config(ctx)?.nev.orEmpty() }
     val syncStatus by Sync.status.collectAsState()
     var intervalDialog by remember { mutableStateOf(false) }
     var openActivity by remember { mutableStateOf<Long?>(null) }
@@ -102,8 +109,8 @@ fun TodayScreen() {
     ) {
         Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(today.format(WEEKDAY).replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.headlineLarge)
-                Text(today.format(MONTH_DAY), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.outline)
+                Text(greeting(LocalTime.now().hour, name), style = MaterialTheme.typography.headlineLarge)
+                Text(today.format(WEEKDAY_DATE).replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.outline)
             }
             if (syncing) CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.dp)
             else IconButton(onClick = { scope.launch { Sync.run(ctx.applicationContext) } }) { Glyph(R.drawable.ic_sync, "Szinkronizálás") }
@@ -114,8 +121,7 @@ fun TodayScreen() {
         HealthConnectCard()
         // Csak a baj látszik itt; a rendben lefutott szinkron részletei a Beállításokban vannak.
         if ("hiba" in syncStatus || "FIGYELEM" in syncStatus) Notice(syncStatus)
-        val hint by produceState<String?>(null, syncing) { value = runCatching { HealthData.load(ctx) }.getOrNull()?.let { easyDayHint(it, today) } }
-        hint?.let { Notice(it) }
+        health.health?.let { easyDayHint(it, today) }?.let { Notice(it) }
         val waiting = activities.filter { it.needsRoute }
         if (waiting.isNotEmpty())
             Notice("${waiting.size} edzés útvonalának feltöltéséhez engedély kell. Koppints ide, és válaszd a „Minden útvonal engedélyezése” lehetőséget.") { openActivity = waiting.first().id }
@@ -181,8 +187,7 @@ fun TodayScreen() {
     activities.firstOrNull { it.id == openActivity }?.let { ActivityDialog(it) { openActivity = null } }
 }
 
-private val WEEKDAY = DateTimeFormatter.ofPattern("EEEE", HU)
-private val MONTH_DAY = DateTimeFormatter.ofPattern("MMMM d.", HU)
+private val WEEKDAY_DATE = DateTimeFormatter.ofPattern("EEEE, MMMM d.", HU)
 private val SHORT_DAY = DateTimeFormatter.ofPattern("MMM d.", HU)
 
 /** Figyelmeztetés vagy teendő, ami csak akkor látszik, ha tényleg van. */

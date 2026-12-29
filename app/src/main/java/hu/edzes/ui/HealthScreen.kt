@@ -50,7 +50,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.PermissionController
 import hu.edzes.model.DAY_LETTERS
-import hu.edzes.model.Health
+import hu.edzes.app
+import hu.edzes.model.HealthState
 import hu.edzes.model.Night
 import hu.edzes.model.Reading
 import hu.edzes.model.SleepStage
@@ -61,15 +62,38 @@ import hu.edzes.model.normalRange
 import hu.edzes.sync.Hc
 import hu.edzes.sync.Sync
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Az egészségadatok forrása: a Health Connect. null = nincs hozzá engedély. (A tesztek lecserélik.) */
+/** Az utoljára beolvasott egészségadatok; az app fut addig, amíg kell, fülváltáskor nem olvassuk újra elölről. */
 object HealthData {
-    var load: suspend (Context) -> Health? = { ctx -> if (Hc.available(ctx)) Hc(ctx).health() else null }
+    val state = MutableStateFlow(HealthState())
+    private var job: Job? = null
+
+    /** A beolvasás. (A tesztek lecserélik.) */
+    var read: suspend (Context, (HealthState) -> Unit) -> Unit = { ctx, onChange ->
+        if (Hc.available(ctx)) Hc(ctx).health(onChange) else onChange(HealthState(loading = false))
+    }
+
+    fun refresh(ctx: Context) {
+        if (job?.isActive == true) return
+        job = ctx.app.scope.launch {
+            try {
+                // Frissítéskor a meglévő adat marad kint, amíg az új teljesen be nem ért.
+                read(ctx.applicationContext) { new -> if (!new.loading || state.value.loading || state.value.health == null) state.value = new }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                state.value = HealthState(state.value.health, loading = false, listOf(e.message ?: e.javaClass.simpleName))
+            }
+        }
+    }
 }
 
 private val SHORT = DateTimeFormatter.ofPattern("MMM d.", HU)
@@ -92,34 +116,22 @@ fun HealthScreen() {
     val ctx = LocalContext.current
     val syncing by Sync.running.collectAsState()
     val available = remember { Hc.available(ctx) }
-    var tick by remember { mutableIntStateOf(0) }
-    var loaded by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var health by remember { mutableStateOf<Health?>(null) }
-    LaunchedEffect(syncing, tick) {
-        try {
-            health = HealthData.load(ctx)
-            error = null
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            error = "Nem sikerült beolvasni az egészségadatokat: ${e.message}"
-        }
-        loaded = true
-    }
-    val request = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { tick++ }
+    val state by HealthData.state.collectAsState()
+    LaunchedEffect(syncing) { if (!syncing) HealthData.refresh(ctx) }
+    val request = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { HealthData.refresh(ctx) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Title("Egészség")
-        error?.let { Notice(it) }
-        val h = health
-        if (loaded && error == null && !available && h == null) Notice("A Health Connect nem érhető el ezen a telefonon, az egészségadatok onnan jönnének.")
-        else if (loaded && error == null && (h == null || h.missingPermission))
+        if (state.problems.isNotEmpty()) Notice("Nem jött be minden adat. ${state.problems.joinToString(". ")}. Koppints ide az újrapróbáláshoz.") { HealthData.refresh(ctx) }
+        val h = state.health
+        if (state.loading) Text("Adatok beolvasása a Health Connectből…", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.outline)
+        else if (!available && h == null) Notice("A Health Connect nem érhető el ezen a telefonon, az egészségadatok onnan jönnének.")
+        else if ((h == null && state.problems.isEmpty()) || h?.missingPermission == true)
             Notice("Az alvás, a nyugalmi pulzus és a többi adat megjelenítéséhez engedély kell. Koppints ide, és engedélyezd mindet.") { request.launch(Hc.REQUEST) }
         if (h == null) return@Column
 
         easyDayHint(h, LocalDate.now())?.let { Notice(it) }
-        if (h.nights.isEmpty() && h.vitals.values.all { it.isEmpty() })
+        if (!state.loading && h.nights.isEmpty() && h.vitals.values.all { it.isEmpty() })
             Text("Még nincs adat. A Google Health appban kapcsold be a Health Connect szinkront az alvásra és az életjelekre is.")
         if (h.nights.isNotEmpty()) { SleepPanel(h.nights); SchedulePanel(h.nights) }
         h.vitals.forEach { (vital, readings) -> if (readings.isNotEmpty()) VitalPanel(vital, readings) }

@@ -48,6 +48,7 @@ import hu.edzes.data.Activity
 import hu.edzes.data.SetLog
 import hu.edzes.data.Tracks
 import hu.edzes.model.describe
+import hu.edzes.model.diaryStory
 import hu.edzes.model.fmtMeters
 import hu.edzes.model.hasPace
 import hu.edzes.model.heatmap
@@ -71,6 +72,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.io.IOException
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -83,7 +85,12 @@ fun HistoryScreen() {
     var stats by rememberSaveable { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         item {
-            Title("Előzmények")
+            Title("Naplóm")
+            val story = diaryStory(activities, LocalDate.now())
+            Panel(Modifier.padding(bottom = 8.dp)) {
+                Text(story.first(), style = MaterialTheme.typography.titleLarge)
+                story.drop(1).forEach { Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(!stats, onClick = { stats = false }, label = { Text("Edzések") })
                 FilterChip(stats, onClick = { stats = true }, label = { Text("Statisztika") })

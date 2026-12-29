@@ -141,7 +141,7 @@ private fun StartRequests() {
 @Composable
 private fun Tabs() {
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = listOf("Edzés" to R.drawable.ic_today, "Előzmények" to R.drawable.ic_history, "Egészség" to R.drawable.ic_health)
+    val tabs = listOf("Edzés" to R.drawable.ic_today, "Naplóm" to R.drawable.ic_history, "Egészség" to R.drawable.ic_health)
     Scaffold(bottomBar = {
         NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
             tabs.forEachIndexed { i, (label, icon) ->

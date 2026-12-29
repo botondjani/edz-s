@@ -14,6 +14,7 @@ import hu.edzes.data.Sessions
 import hu.edzes.model.hrHistogram
 import hu.edzes.sync.TrackPoint
 import hu.edzes.model.Health
+import hu.edzes.model.HealthState
 import hu.edzes.model.Night
 import hu.edzes.model.Reading
 import hu.edzes.model.SleepPart
@@ -104,7 +105,7 @@ class AppSmokeTest {
 
         // Mentett sablonból indítunk (a szerkesztő ablakot a Robolectric nem tudja nyugalmi állapotba hozni).
         Templates.save(app, listOf(intervalWorkout("run", "", 10, 400, true, 90, 6, 5)))
-        tab("Előzmények")
+        tab("Naplóm")
         tab("Edzés")
         shot("ma-inditas")
         rule.onNodeWithText("6 × 400 m / 90 mp").performScrollTo().performClick()
@@ -233,7 +234,7 @@ class AppSmokeTest {
         }
         val id = runBlocking { app.db.dao().insert(Activity(source = "app", sport = "football", title = "Szerdai meccs", startMs = start, durationS = 3600, distanceM = 5200.0, avgHr = 150)) }
         Tracks.write(app, id, points)
-        tab("Előzmények")
+        tab("Naplóm")
         await { rule.onAllNodesWithText("Szerdai meccs").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Szerdai meccs").performClick()
         await { runCatching { rule.onNodeWithText("Hőtérkép").performScrollTo().assertIsDisplayed() }.isSuccess }
@@ -255,7 +256,7 @@ class AppSmokeTest {
             Night(bed, bed + (if (ago == 0L) 4 else 5) * 91 * 60_000L, List(if (ago == 0L) 4 else 5) { cycle }.flatten().map { (s, m) -> SleepPart(s, t, t + m * 60_000L).also { t += m * 60_000L } })
         }
         fun series(base: Double, wave: Double, last: Double) = (29L downTo 0L).map { Reading(today.minusDays(it), if (it == 0L) last else base + wave * sin(it * 1.7)) }
-        HealthData.load = { Health(nights, linkedMapOf(Vital.RESTING_HR to series(55.0, 1.5, 62.0), Vital.HRV to series(60.0, 6.0, 57.0), Vital.VO2MAX to series(48.0, 0.4, 48.3))) }
+        HealthData.read = { _, onChange -> onChange(HealthState(Health(nights, linkedMapOf(Vital.RESTING_HR to series(55.0, 1.5, 62.0), Vital.HRV to series(60.0, 6.0, 57.0), Vital.VO2MAX to series(48.0, 0.4, 48.3))), loading = false)) }
         tab("Egészség")
         await { rule.onAllNodesWithText("Ma érdemes könnyebbre venni: rövid alvás, magas nyugalmi pulzus", substring = true).fetchSemanticsNodes().isNotEmpty() }
         shot("egeszseg-alvas")
@@ -323,7 +324,7 @@ class AppSmokeTest {
 
         intervalRun()
 
-        tab("Előzmények")
+        tab("Naplóm")
         await { runCatching { rule.onNodeWithText("Felsőtest A").assertIsDisplayed() }.isSuccess }
         shot("elozmenyek")
         rule.onNodeWithText("Felsőtest A").performClick()
@@ -341,7 +342,7 @@ class AppSmokeTest {
         assertEquals(5500.0, withoutGps("Beltéri bicikli", "indoor", "5,5", "Táv (km, nem kötelező)").distanceM!!, 0.1)
         football()
         healthTab()
-        tab("Előzmények")
+        tab("Naplóm")
         rule.onNodeWithText("Statisztika").performClick()
         rule.onNodeWithText("Edzettség és fáradtság").performScrollTo().assertIsDisplayed()
         shot("statisztika")

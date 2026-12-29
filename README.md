@@ -5,7 +5,7 @@ Személyes, offline-first Android edzésapp. Nincs saját szerver: minden adat a
 - **Edzésterv**: az Életem táblázatból érkezik, amit Claude ír és te hagysz jóvá; az eredmény oda megy vissza.
   Formátum: [`docs/edzesterv.md`](docs/edzesterv.md).
 - **Három fül**: az *Edzés* a mai edzést, a gyorsindítást és a lapozható hetet mutatja (kész / kihagyva jelölés,
-  áthelyezés), az *Előzmények* a megtörtént edzéseket és a statisztikát,
+  áthelyezés), az *Naplóm* a megtörtént edzéseket és a statisztikát,
   az *Egészség* az alvást és az életjeleket.
 - **Edzés indítása** (Edzés fül): Futás / Kerékpár élő idővel, távval, tempóval és pulzussal, GPS-szel rögzítve; Beltéri bicikli / Úszás idővel, a táv a végén írható be;
   Foci GPS-szel, utána hőtérképpel; két beépített otthoni erősítő edzés;
@@ -28,7 +28,7 @@ Személyes, offline-first Android edzésapp. Nincs saját szerver: minden adat a
 - **Pulzuszónák**: a Beállításokban megadott max pulzusból; edzés közben látszik az aktuális zóna, és ha a szakasznak
   célzónája van (pl. `"target": "Z2"`), az app szól, ha tartósan kilépsz belőle.
 - **Edzés részletei**: útvonal OpenStreetMap-térképen (az appból, a Health Connectből vagy a Stravából), tempó- és pulzusgörbe, zónaidők, részidők / sorozatok.
-- **Statisztika** (Előzmények → Statisztika): heti edzésidő sportonként, heti zónaidők, edzettség–fáradtság görbe.
+- **Statisztika** (Naplóm → Statisztika): heti edzésidő sportonként, heti zónaidők, edzettség–fáradtság görbe.
 - **Elemzés Claude-dal**: egy gombbal elemzésre kész edzésnaplót (heti összesítő, edzések, terv) oszt meg a Claude appnak
   vagy másol a vágólapra.
 - **Mentés / visszaállítás**: teljes adatbázis egy JSON fájlban (Claude-nak is feltölthető elemzésre).
@@ -69,11 +69,11 @@ szinkron. Az első útvonalas edzés feltöltésekor a Health Connect külön r�
 
 Automatikusan csak az összekapcsolás utáni edzések mennek fel; a régebbiek és a séták kézzel (vagy kapcsolóval).
 Az appban mért edzés feltöltésével az app legfeljebb fél órát vár, hogy az óra pulzusadata megérkezzen a Health Connectbe
-(élő Bluetooth-pulzussal azonnal megy). Az Előzményekben kézzel is feltölthető.
+(élő Bluetooth-pulzussal azonnal megy). A Naplóm fülön kézzel is feltölthető.
 
 ## Elemzés Claude-ban
 
-Előzmények → Statisztika → „Megosztás Claude-dal” (vagy „Másolás”, és beillesztés egy beszélgetésbe). Kiegészítésként a claude.ai Strava connectora
+Naplóm → Statisztika → „Megosztás Claude-dal” (vagy „Másolás”, és beillesztés egy beszélgetésbe). Kiegészítésként a claude.ai Strava connectora
 is használható.
 
 ## Fejlesztés
