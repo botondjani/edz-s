@@ -337,7 +337,7 @@ class AppSmokeTest {
         shot("lejatszo-visszaszamlalas")
         rule.onNodeWithText("Indítás most").performClick()
         idle(5)
-        assertEquals(5000L to null, Player.state.value!!.run { totalMs to startsInS })
+        assertTrue(Player.state.value!!.run { startsInS == null && totalMs in 4500..5000 })   // a koppintás két óraütés közé is eshet
         rule.onNodeWithText("Nincs GPS", substring = true).assertDoesNotExist()
         rule.onNodeWithText("perc/km").assertDoesNotExist()
         shot("lejatszo-football")

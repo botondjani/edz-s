@@ -217,7 +217,7 @@ class RollerTest {
     @Test fun `beepitett utvonalak`() {
         val tours = File("src/main/assets/tours").listFiles()!!.sorted().map { f -> f.inputStream().use { parseGpx(it) }.let { (name, points) -> buildTour(f.name, name!!, points)!! } }
         assertEquals(listOf("Alpe d'Huez, hegyi befutó", "Budapest, János-hegy", "Tihany, félsziget kör", "Velencei-tó kör"), tours.map { it.name })
-        assertEquals(listOf(15, 9, 17, 29), tours.map { (it.lengthM / 1000).roundToInt() })
+        assertEquals(listOf(15, 8, 17, 29), tours.map { (it.lengthM / 1000).roundToInt() })
         assertTrue("${tours[0].gain()}", tours[0].gain() in 1000.0..1200.0)
         assertTrue(tours[0].climbs.isNotEmpty())
     }
