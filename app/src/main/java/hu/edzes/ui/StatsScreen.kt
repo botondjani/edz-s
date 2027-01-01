@@ -1,5 +1,8 @@
 package hu.edzes.ui
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.fillMaxSize
 import java.time.format.DateTimeFormatter
 import android.content.ClipData
 import android.content.ClipboardManager
