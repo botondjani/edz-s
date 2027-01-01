@@ -1,5 +1,6 @@
 package hu.edzes.ui
 
+import hu.edzes.data.Profiles
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -83,12 +83,12 @@ fun FeedbackScreen(activityId: Long, onDone: () -> Unit) {
     LaunchedEffect(activityId) {
         val all = ctx.dao.activitiesSince(0)
         val logs = ctx.dao.allSetLogs()
-        records = withContext(Dispatchers.IO) { newRecords(activityId, all, logs) { Tracks.read(ctx, it.id) } }
+        records = withContext(Dispatchers.IO) { newRecords(activityId, all, logs, Profiles.bests(ctx)) { Tracks.read(ctx, it.id) } }
     }
     BackHandler(onBack = onDone)
     Surface(Modifier.fillMaxSize()) {
         Column(
-            Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.safeDrawingPadding().fillMaxSize().pageScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             activity?.let { a ->

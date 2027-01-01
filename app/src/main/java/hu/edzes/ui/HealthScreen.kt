@@ -1,5 +1,6 @@
 package hu.edzes.ui
 
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.offset
 import hu.edzes.widget.HealthDay
 import hu.edzes.model.axis
@@ -15,7 +16,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -131,7 +130,7 @@ private fun Vital.format(v: Double) = "%.${decimals}f".format(HU, v)
 @Composable
 private fun stageColor(s: SleepStage, night: Boolean = false): Color = if (night) when (s) {
     SleepStage.AWAKE -> Color(0xFFFF9A6B); SleepStage.REM -> Color(0xFF3FD1BC); SleepStage.LIGHT -> Color(0xFF7DB2FF); SleepStage.DEEP -> Color(0xFFB79CFF)
-} else if (isSystemInDarkTheme()) when (s) {
+} else if (isDark()) when (s) {
     SleepStage.AWAKE -> Color(0xFFE8703A); SleepStage.REM -> Color(0xFF17A590); SleepStage.LIGHT -> Color(0xFF5C9DF5); SleepStage.DEEP -> Color(0xFF8650D8)
 } else when (s) {
     SleepStage.AWAKE -> Color(0xFFD9541E); SleepStage.REM -> Color(0xFF0F9D8A); SleepStage.LIGHT -> Color(0xFF4C8DF0); SleepStage.DEEP -> Color(0xFF5B3FC4)
@@ -154,19 +153,19 @@ fun HealthScreen() {
     if (vital != null && readings.isNotEmpty()) return VitalDetail(vital, readings) { open = null }
     val request = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { HealthData.refresh(ctx) }
 
-    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().pageScroll(scroll).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Title("Egészség")
         if (state.problems.isNotEmpty()) Notice("Nem jött be minden adat. ${state.problems.joinToString(". ")}. Koppints ide az újrapróbáláshoz.") { HealthData.refresh(ctx) }
         val h = state.health
         if (state.loading) Text("Adatok beolvasása a Health Connectből…", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.outline)
         else if (!available && h == null) Notice("A Health Connect nem érhető el ezen a telefonon, az egészségadatok onnan jönnének.")
         else if ((h == null && state.problems.isEmpty()) || h?.missingPermission == true)
-            Notice("Az alvás, a nyugalmi pulzus és a többi adat megjelenítéséhez engedély kell. Koppints ide, és engedélyezd mindet.") { request.launch(Hc.REQUEST) }
+            Notice("Az adatokhoz engedély kell. Koppints ide, és engedélyezd mindet.") { request.launch(Hc.REQUEST) }
         if (h == null) return@Column
 
         easyDayHint(h, LocalDate.now())?.let { Notice(it) }
         if (!state.loading && h.nights.isEmpty() && h.vitals.values.all { it.isEmpty() })
-            Text("Még nincs adat. A Google Health appban kapcsold be a Health Connect szinkront az alvásra és az életjelekre is.")
+            Text("Még nincs adat. Kapcsold be a Google Health appban a Health Connect szinkront.")
         if (h.nights.isNotEmpty()) SleepCard(h.nights) { open = SLEEP }
         val vitals = h.vitals.filterValues { it.isNotEmpty() }.toList()
         if (vitals.isNotEmpty()) Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
@@ -178,7 +177,6 @@ fun HealthScreen() {
                 }
             }
         }
-        Text("Koppints bármelyikre a görbéért és a magyarázatért.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline)
     }
 }
 
@@ -250,7 +248,7 @@ private fun VitalRow(vital: Vital, readings: List<Reading>, onOpen: () -> Unit) 
 @Composable
 fun DetailPage(title: String, scroll: ScrollState, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     BackHandler(onBack = onClose)
-    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().pageScroll(scroll).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClose, Modifier.offset(x = (-12).dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Vissza") }
             Text(title, Modifier.offset(x = (-8).dp), style = MaterialTheme.typography.headlineSmall)
@@ -273,13 +271,9 @@ private fun VitalDetail(vital: Vital, readings: List<Reading>, onClose: () -> Un
     VitalPanel(vital, readings)
     weekVsBefore(readings, LocalDate.now())?.let { (week, before) ->
         Panel {
-            Text("Merre tart?", Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.titleMedium)
+            CardTitle("Merre tart?")
             StatRow("utolsó 7 nap" to vital.format(week), "előtte" to vital.format(before), "változás" to (if (week >= before) "+" else "−") + vital.format(abs(week - before)))
         }
-    }
-    Panel {
-        Text("Mit jelent?", Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.titleMedium)
-        Text(vital.about, style = MaterialTheme.typography.bodyMedium)
     }
     Panel {
         Text("Naponta", style = MaterialTheme.typography.titleMedium)
@@ -307,9 +301,8 @@ private fun SleepDetail(nights: List<Night>, onClose: () -> Unit) {
         }
         n.scoreParts?.let { parts ->
             Panel {
-                Text("Miből áll a ${n.score} pont? (${scoreLabel(n.score!!)})", style = MaterialTheme.typography.titleMedium)
+                CardTitle("Miből áll a ${n.score} pont? (${scoreLabel(n.score!!)})", info = "Saját számítás. Teljes pont 8 és fél óra alvásért, 60% mély és REM arányért, 100% hatékonyságért jár, és ha nem voltál ébren 5 percnél tovább. 90 fölött kiváló, 80-tól jó, 60-tól közepes.")
                 parts.forEach { DetailRow(it.label, "${it.points} / ${it.max}") }
-                Text("Saját számítás. Teljes pont 8 és fél óra alvásért, 60% mély és REM arányért, 100% hatékonyságért jár, és ha nem voltál ébren 5 percnél tovább. 90 fölött kiváló, 80-tól jó, 60-tól közepes.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
             }
         }
         if (nights.size >= 2) Panel {
@@ -429,7 +422,9 @@ private fun VitalPanel(vital: Vital, readings: List<Reading>) {
     val range = normalRange(vital, readings)
     Panel {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Utolsó 30 nap", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Text("Utolsó 30 nap", style = MaterialTheme.typography.titleMedium)
+            Info(vital.about)
+            Spacer(Modifier.weight(1f))
             Text(if (shown.day == LocalDate.now()) "ma" else shown.day.format(SHORT), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline)
         }
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.Bottom) {

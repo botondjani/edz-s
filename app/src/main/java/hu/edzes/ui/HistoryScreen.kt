@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -238,7 +237,7 @@ fun ActivityDialog(a: Activity, onDismiss: () -> Unit) {
                 StatGrid(a, Modifier.padding(vertical = 12.dp))
             }
             HorizontalDivider()
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+            Column(Modifier.weight(1f).pageScroll(rememberScrollState()).padding(16.dp)) {
                 Text(
                     "Forrás: " + when (a.source) { "app" -> "ez az app"; "hc" -> "Health Connect"; else -> "Strava" } + " · terhelés: ${trainingLoad(a, maxHr, feedback?.difficulty).toInt()}" +
                         (a.elevM?.takeIf { it >= 1 }?.let { " · emelkedés: ${it.toInt()} m" } ?: "") + (a.calories?.let { " · $it kcal" } ?: ""),
@@ -254,9 +253,8 @@ fun ActivityDialog(a: Activity, onDismiss: () -> Unit) {
                 val c = curves
                 if (c != null && c.route.size >= 2) {
                     val heat = c.heat
-                    Section(if (heat != null) "Hőtérkép" else "Útvonal")
+                    Section(if (heat != null) "Hőtérkép" else "Útvonal", info = "Minél sötétebb, annál több időt töltöttél ott.".takeIf { heat != null })
                     RouteMap(c.route, sportColor(a.sport), heat)
-                    if (heat != null) Text("Minél sötétebb, annál több időt töltöttél ott.", style = MaterialTheme.typography.bodySmall)
                     val pace = c.pace
                     if (pace.size >= 2) {
                         val ride = isRide(a.sport)
@@ -285,13 +283,12 @@ fun ActivityDialog(a: Activity, onDismiss: () -> Unit) {
                     Text("legalacsonyabb ${hr.minOf { it.second }.toInt()} · legmagasabb ${hr.maxOf { it.second }.toInt()}", style = MaterialTheme.typography.bodySmall)
                 }
                 c?.drift?.let { d ->
-                    Section("Állóképesség")
+                    Section("Állóképesség", info = "Minél kisebb az emelkedés, annál jobban bírod a távot. Dombos pályán, melegben vagy ha gyorsítottál a végén, kevésbé megbízható.")
                     Text(
-                        if (d < 1) "A futás második felében ugyanahhoz a tempóhoz nem kellett magasabb pulzus."
-                        else "A futás második felében ugyanahhoz a tempóhoz ${d.roundToInt()}%-kal magasabb pulzus kellett.",
+                        if (d < 1) "A végén sem kellett magasabb pulzus ugyanahhoz a tempóhoz."
+                        else "A második felében ${d.roundToInt()}%-kal magasabb pulzus kellett ugyanahhoz a tempóhoz.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    Text("Minél kisebb, annál jobban bírod a távot. Dombos pályán, melegben vagy ha gyorsítottál a végén, kevésbé megbízható.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
                 }
                 zoneSeconds(a.hrHist, maxHr)?.let { z ->
                     Section("Idő a zónákban")
@@ -330,16 +327,12 @@ fun ActivityDialog(a: Activity, onDismiss: () -> Unit) {
                         Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                if (a.stravaId != null && a.source == "app") Text(
-                    "Újrafeltöltéshez előbb töröld az edzést a Stravában, majd itt: „Strava-kapcsolat bontása”, és „Feltöltés Stravára”. " +
-                        "Ha a Stravában még megvan, az app nem tölti fel újra, hanem ahhoz kapcsolja.",
-                    Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
-                )
-                if (a.source != "app") Text(
-                    "Törléskor csak ebből az appból tűnik el; a Stravában és a Health Connectben megmarad.",
-                    Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall,
-                )
-                Links(Modifier.padding(top = 8.dp)) {
+                Section("Műveletek", info = when {
+                    a.source != "app" -> "Törléskor csak ebből az appból tűnik el; a Stravában és a Health Connectben megmarad."
+                    a.stravaId != null -> "Újrafeltöltéshez előbb töröld az edzést a Stravában, majd itt: „Strava-kapcsolat bontása”, és „Feltöltés Stravára”. Ha a Stravában még megvan, az app ahhoz kapcsolja."
+                    else -> null
+                })
+                Links {
                     when {
                         a.stravaId != null -> LinkButton("Megnyitás Stravában") {
                             ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.strava.com/activities/${a.stravaId}")))

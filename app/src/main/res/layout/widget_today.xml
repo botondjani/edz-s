@@ -3,11 +3,11 @@
     <ImageView android:id="@+id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY"
         android:src="@drawable/widget_bg" android:importantForAccessibility="no" />
     <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
-    android:gravity="center_vertical" android:orientation="horizontal" android:padding="14dp">
-    <FrameLayout android:layout_width="48dp" android:layout_height="48dp">
+    android:gravity="center_vertical" android:orientation="horizontal" android:paddingHorizontal="12dp" android:paddingVertical="6dp">
+    <FrameLayout android:layout_width="40dp" android:layout_height="40dp">
         <ImageView android:id="@+id/icon_bg" android:layout_width="match_parent" android:layout_height="match_parent"
             android:src="@drawable/widget_circle" android:tint="@color/sport_run" android:importantForAccessibility="no" />
-        <ImageView android:id="@+id/icon" android:layout_width="27dp" android:layout_height="27dp" android:layout_gravity="center"
+        <ImageView android:id="@+id/icon" android:layout_width="23dp" android:layout_height="23dp" android:layout_gravity="center"
             android:src="@drawable/ic_run" android:tint="@color/on_sport" android:importantForAccessibility="no" />
     </FrameLayout>
     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
@@ -16,14 +16,14 @@
             android:maxLines="1" android:text="@string/widget_today" android:textColor="@color/widget_muted" android:textSize="12sp" />
         <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:ellipsize="end" android:maxLines="1" android:text="Hosszú futás" android:textColor="@color/widget_text"
-            android:textSize="18sp" android:textStyle="bold" />
+            android:textSize="17sp" android:textStyle="bold" />
         <TextView android:id="@+id/sub" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:ellipsize="end" android:maxLines="2" android:text="8 km · 6:45–7:00/km" android:textColor="@color/widget_muted" android:textSize="13sp" />
+            android:ellipsize="end" android:maxLines="1" android:text="8 km · 6:45–7:00/km" android:textColor="@color/widget_muted" android:textSize="13sp" />
     </LinearLayout>
-    <FrameLayout android:id="@+id/start" android:layout_width="52dp" android:layout_height="52dp" android:contentDescription="Edzés indítása">
+    <FrameLayout android:id="@+id/start" android:layout_width="48dp" android:layout_height="48dp" android:contentDescription="Edzés indítása">
         <ImageView android:id="@+id/start_bg" android:layout_width="match_parent" android:layout_height="match_parent"
             android:src="@drawable/widget_circle" android:tint="@color/sport_run" android:importantForAccessibility="no" />
-        <ImageView android:id="@+id/start_icon" android:layout_width="32dp" android:layout_height="32dp" android:layout_gravity="center"
+        <ImageView android:id="@+id/start_icon" android:layout_width="28dp" android:layout_height="28dp" android:layout_gravity="center"
             android:src="@drawable/ic_play" android:tint="@color/on_sport" android:importantForAccessibility="no" />
     </FrameLayout>
 </LinearLayout>

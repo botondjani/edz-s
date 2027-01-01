@@ -80,7 +80,7 @@ class CardsTest {
     private fun plan(id: Long) = runBlocking { dao.plannedById(id) }!!
 
     /** Ha egy másik teszt félbeszakadt, a megnyitott képernyője ne maradjon itt. */
-    @Before fun home() { UiState.settings = false; UiState.settingsPage = null; UiState.entry = false; UiState.roller = null; UiState.pip = false }
+    @Before fun home() { UiState.settings = false; UiState.settingsPage = null; UiState.entry = false; UiState.roller = null; UiState.pip = false; UiState.change = null; hu.edzes.ui.Look.mode = "" }
 
     /** A beolvasott egészségadat közös a tesztek közt: üresen adjuk tovább. */
     @After fun clear() {
@@ -106,6 +106,10 @@ class CardsTest {
         captureScreenRoboImage("build/outputs/roborazzi/konnyebb-nap-utan.png")
         rule.onNodeWithText("Vissza az eredetire").performScrollTo().performClick()
         await { plan(id).title == "Résztávos tekerés" }
+        // Görgőt csak annak ajánl, akinek van.
+        rule.onNodeWithText("Inkább görgőn").assertDoesNotExist()
+        rule.activity.prefs.edit().putBoolean("roller", true).commit()
+        rule.runOnUiThread { UiState.settings = true }; rule.waitForIdle(); rule.runOnUiThread { UiState.settings = false }
         // Görgőre váltva a tervezett edzés nyílik meg.
         shown("Inkább görgőn")
         rule.onNodeWithText("Inkább görgőn").performScrollTo().performClick()
@@ -122,6 +126,82 @@ class CardsTest {
         rule.onNodeWithText("Igen, kiváltja").performScrollTo().performClick()
         await { plan(id).status == DONE }
         assertEquals(game, plan(id).activityId)
+    }
+
+    private fun back() { rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle() }
+
+    /** Nincs görgő, inkább futna: két koppintás és egy jóváhagyás, utána visszavonható. */
+    @Test fun `tekeres helyett futas`() {
+        val ride = plan(Workout("Könnyű tekerés", "bike", target = "40 perc · Z2"), today)
+        plan(Workout("Hosszabb futás", "run", target = "8 km · 6:45–7:00/km"), today.plusDays(1))
+        shown("Változtatnék")
+        captureScreenRoboImage("build/outputs/roborazzi/valtoztat-ma.png")
+        rule.onAllNodesWithText("Változtatnék")[0].performScrollTo().performClick()
+        shown("Mi legyen?")
+        rule.onNodeWithText("Görgő").assertDoesNotExist()
+        rule.onNodeWithText("Futás").performClick()
+        shown("Két egymás utáni futónap lesz")
+        shown("30 perc · 6:45–7:00/km")
+        captureScreenRoboImage("build/outputs/roborazzi/valtoztat-futas.png")
+        assertEquals("bike", plan(ride).sport)   // jóváhagyásig semmi nem változik
+        rule.onNodeWithText("Így legyen").performScrollTo().performClick()
+        await { plan(ride).sport == "run" }
+        shown("Módosítottad a tervet")
+        captureScreenRoboImage("build/outputs/roborazzi/valtoztat-utan.png")
+        rule.onNodeWithText("Vissza az eredetire").performScrollTo().performClick()
+        await { plan(ride).sport == "bike" && plan(ride).title == "Könnyű tekerés" }
+    }
+
+    /** A hétkártya a heti edzéseket nyitja, onnan átrakható a hét; a vissza gomb mindig a főoldal felé visz. */
+    @Test fun `heti edzesek es vissza gomb`() {
+        plan(Workout("Laza úszás", "swim", target = "1300 m"), today)
+        rule.onNodeWithText("Ez a hét").performScrollTo().performClick()
+        shown("Heti edzések")
+        shown("Laza úszás")
+        captureScreenRoboImage("build/outputs/roborazzi/heti-edzesek.png")
+        rule.onNodeWithText("Átrakom a hetet").performScrollTo().performClick()
+        shown("Melyik nap nem jó?")
+        captureScreenRoboImage("build/outputs/roborazzi/het-atrakasa.png")
+        back(); shown("Heti edzések")
+        back(); shown("Más edzés indítása vagy beírása")
+        rule.onNodeWithText("Statisztika").performClick(); shown("Edzésidő hetente")
+        back(); shown("Más edzés indítása vagy beírása")
+        assertEquals(false, rule.activity.isFinishing)
+    }
+
+    @Test fun `sotet mod kapcsolo`() {
+        rule.onNodeWithContentDescription("Beállítások").performScrollTo().performClick()
+        rule.onNodeWithText("Sötét").performClick()
+        rule.waitForIdle()
+        assertEquals("dark", rule.activity.prefs.getString("theme", ""))
+        captureScreenRoboImage("build/outputs/roborazzi/sotet-kapcsolo.png")
+        rule.onNodeWithText("Mint a telefon").performClick()
+        assertEquals("", hu.edzes.ui.Look.mode)
+    }
+
+    /** Az oldal tetején lehúzva a tartalom ellenállással mozdul, elengedve visszaugrik; a rövid oldalon is. */
+    @Test fun `gumi a lap tetejen`() {
+        rule.onNodeWithText("Egészség").performClick(); rule.waitForIdle()
+        fun title() = rule.onAllNodesWithText("Egészség").fetchSemanticsNodes().minOf { it.boundsInRoot.top }
+        val still = title()
+        rule.onRoot().performTouchInput { down(androidx.compose.ui.geometry.Offset(centerX, 500f)); repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(0f, 40f)) } }
+        val pulled = title() - still
+        org.junit.Assert.assertTrue("húzva: $pulled", pulled > 30 && pulled < 300)
+        rule.onRoot().performTouchInput { up() }
+        rule.waitForIdle()
+        assertEquals(still, title(), 1f)
+    }
+
+    /** Kitalált személyes fájl: név, teendő és régi rekord, csak a telefonon. */
+    @Test fun `szemelyes fajl`() {
+        hu.edzes.data.Profiles.import(rule.activity, """{"edzesProfil":1,"maxHr":190,"roller":false,"todos":[{"date":"${today.plusDays(5)}","title":"Nevezés"}],"bests":[{"group":"Futás","label":"5 km","value":"27:00","amount":1620.0,"date":"2020-05-01"}]}""")
+        shown("Nevezés")
+        assertEquals(190, rule.activity.maxHr)
+        rule.onNodeWithText("Nevezés").performScrollTo()
+        captureScreenRoboImage("build/outputs/roborazzi/teendo.png")
+        rule.onNodeWithText("Megvan").performClick()
+        await { rule.onAllNodesWithText("Nevezés").fetchSemanticsNodes().isEmpty() }
+        assertEquals("27:00", hu.edzes.data.Profiles.bests(rule.activity).single().value)
     }
 
     /** Egy képernyő magában, kitalált állapottal. */
@@ -199,7 +279,9 @@ class CardsTest {
         shown("Heti cél")
         shot("uj-verseny-beallitas")
         rule.onNodeWithContentDescription("Vissza").performScrollTo().performClick()
-        shown("Már megcsináltam")   // a kártyáról nyitott beállítás oda is lép vissza
+        shown("A verseny távjai")   // a kártyáról nyitott beállítás oda is lép vissza
+        back()
+        shown("Már megcsináltam")
         rule.onNodeWithText("Edzések").performClick(); shown("Edzés indítása most"); shot("uj-edzesek")
         rule.onNodeWithText("Statisztika").performClick(); shown("Edzésidő hetente"); shot("uj-statisztika")
         rule.onNodeWithText("Egészség").performClick(); shown("Életjelek"); shot("uj-egeszseg")

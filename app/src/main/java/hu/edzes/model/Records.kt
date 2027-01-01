@@ -73,10 +73,10 @@ fun records(activities: List<Activity>, logs: List<SetLog>, track: (Activity) ->
  * Amit ez az edzés megdöntött, a korábbi értékkel. Amiből eddig nem volt, az még nem rekord. Ha egy útvonal nélküli korábbi edzés jobb lehetett,
  * inkább nem állítjuk: futásnál ha az átlagtempója legfeljebb 10%-kal lassabb, távnál ha az óra becslése hosszabb.
  */
-fun newRecords(id: Long, activities: List<Activity>, logs: List<SetLog>, track: (Activity) -> List<TrackPoint>): List<Pair<Best, Best>> {
+fun newRecords(id: Long, activities: List<Activity>, logs: List<SetLog>, known: List<Best> = emptyList(), track: (Activity) -> List<TrackPoint>): List<Pair<Best, Best>> {
     val cache = mutableMapOf<Long, List<TrackPoint>>()
     val cached = { a: Activity -> cache.getOrPut(a.id) { track(a) } }
-    val before = records(activities.filter { it.id != id }, logs, cached).associateBy { it.label }
+    val before = withKnown(records(activities.filter { it.id != id }, logs, cached), known).associateBy { it.label }
     val sport = activities.firstOrNull { it.id == id }?.sport
     val unknown = activities.filter { it.id != id && !it.hidden && !it.estimated && it.sport == sport && (it.distanceM ?: 0.0) > 0 && !cached(it).hasRoute() }
     fun doubtful(b: Best) = when (b.group) {
@@ -84,7 +84,16 @@ fun newRecords(id: Long, activities: List<Activity>, logs: List<SetLog>, track: 
         "Táv" -> unknown.any { it.distanceM!! >= b.amount }
         else -> false
     }
-    return records(activities, logs, cached).filter { it.activityId == id && !doubtful(it) }.mapNotNull { now -> before[now.label]?.let { now to it } }
+    return records(activities, logs, cached).filter { it.activityId == id && !doubtful(it) }.mapNotNull { now -> before[now.label]?.takeIf { it !in known || beats(now, it) }?.let { now to it } }
 }
 
 private fun recordClock(s: Int) = if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s % 3600 / 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
+
+private fun beats(a: Best, b: Best) = if (a.group == "Futás") a.amount < b.amount else a.amount > b.amount
+
+/** A telefonon lévő edzések rekordjai a régről ismert eredményekkel együtt: mindenből a jobbik. */
+fun withKnown(best: List<Best>, known: List<Best>): List<Best> {
+    val better = known.filter { k -> best.firstOrNull { it.label == k.label }?.let { beats(k, it) } ?: true }
+    val labels = better.map { it.label }.toSet()
+    return (best.filter { it.label !in labels } + better).sortedWith(compareBy({ listOf("Futás", "Táv", "Erősítés").indexOf(it.group) }, { if (it.group == "Futás") it.amount else 0.0 }))
+}

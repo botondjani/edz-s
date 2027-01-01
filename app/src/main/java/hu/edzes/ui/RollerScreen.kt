@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
@@ -103,7 +102,7 @@ fun RollerScreen(request: RollerRequest, onClose: () -> Unit) {
     val advised = remember(tours, seconds) { seconds?.let { tourFor(tours, it, maxHr) } }
     val reach = remember(tours, seconds) { tours.associate { it.id to seconds?.let { s -> reachText(it, s, maxHr) } } }
     Column {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f).pageScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Title("Görgőzés") }
                 IconButton(onClose, Modifier.offset(x = 12.dp)) { Icon(Icons.Default.Close, "Bezárás") }
@@ -145,7 +144,7 @@ fun RollerScreen(request: RollerRequest, onClose: () -> Unit) {
             }
 
             Text(
-                "A görgő nem mér semmit, ezért a táv és a sebesség becslés: élő pulzusból, anélkül a fokozatból, emelkedőn lassabban." +
+                "A görgő nem mér semmit, a táv és a sebesség becslés." +
                     when (val b = ctx.prefs.getInt("gear_base", 0)) { 0 -> ""; else -> " Az értékeléseid alapján az ajánlott fokozat most ${if (Math.abs(b) == 1) "eggyel" else "kettővel"} ${if (b < 0) "könnyebb" else "nehezebb"} az alapnál." },
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
             )

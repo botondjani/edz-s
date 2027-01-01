@@ -1,37 +1,47 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_bg_race"
-    android:baselineAligned="false" android:gravity="center_vertical" android:orientation="horizontal" android:padding="14dp">
-    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="2" android:layout_marginEnd="12dp" android:orientation="vertical">
+    android:baselineAligned="false" android:gravity="center_vertical" android:orientation="horizontal" android:paddingHorizontal="14dp" android:paddingVertical="6dp">
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.5" android:orientation="vertical">
         <LinearLayout android:id="@+id/numbers" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal">
             <TextView android:id="@+id/number" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false"
-                android:fontFamily="@font/barlow_bold" android:maxLines="1" android:text="35" android:textColor="@color/on_dark" android:textSize="44sp" />
+                android:fontFamily="@font/barlow_bold" android:maxLines="1" android:text="35" android:textColor="@color/on_dark" android:textSize="32sp" />
             <TextView android:id="@+id/unit" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="4dp"
-                android:fontFamily="@font/barlow_bold" android:maxLines="1" android:text="hét" android:textColor="@color/on_dark" android:textSize="20sp" />
+                android:fontFamily="@font/barlow_bold" android:maxLines="1" android:text="hét" android:textColor="@color/on_dark" android:textSize="16sp" />
         </LinearLayout>
-        <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="2"
-            android:text="A verseny" android:textColor="@color/on_dark_muted" android:textSize="13sp" />
+        <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1"
+            android:text="A verseny" android:textColor="@color/on_dark_muted" android:textSize="12sp" />
     </LinearLayout>
-    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="3" android:orientation="vertical">
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:orientation="vertical">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
-            <ImageView android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/ic_swim" android:tint="@color/on_dark_swim" android:importantForAccessibility="no" />
-            <TextView android:id="@+id/swim" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="6dp"
-                android:maxLines="1" android:text="3,2 / 8,9 km" android:textColor="@color/on_dark" android:textSize="13sp" android:textStyle="bold" />
+            <ImageView android:layout_width="16dp" android:layout_height="16dp" android:src="@drawable/ic_swim" android:tint="@color/on_dark_swim" android:importantForAccessibility="no" />
+            <TextView android:id="@+id/swim" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="4dp" android:includeFontPadding="false"
+                android:fontFamily="@font/barlow_bold" android:maxLines="1" android:text="3,2" android:textColor="@color/on_dark" android:textSize="17sp" />
         </LinearLayout>
-        <ProgressBar android:id="@+id/swim_bar" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="8dp"
-            android:layout_marginTop="3dp" android:layout_marginBottom="7dp" android:max="100" android:progress="36" android:progressDrawable="@drawable/widget_lane_swim" />
+        <ProgressBar android:id="@+id/swim_bar" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="6dp"
+            android:layout_marginTop="3dp" android:max="100" android:progress="40" android:progressDrawable="@drawable/widget_lane_swim" />
+        <TextView android:id="@+id/swim_goal" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1"
+            android:text="/ 8,9 km" android:textColor="@color/on_dark_muted" android:textSize="12sp" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:orientation="vertical">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
-            <ImageView android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/ic_bike" android:tint="@color/on_dark_bike" android:importantForAccessibility="no" />
-            <TextView android:id="@+id/bike" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="6dp"
-                android:maxLines="1" android:text="2:10 / 4:26 óra" android:textColor="@color/on_dark" android:textSize="13sp" android:textStyle="bold" />
+            <ImageView android:layout_width="16dp" android:layout_height="16dp" android:src="@drawable/ic_bike" android:tint="@color/on_dark_bike" android:importantForAccessibility="no" />
+            <TextView android:id="@+id/bike" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="4dp" android:includeFontPadding="false"
+                android:fontFamily="@font/barlow_bold" android:maxLines="1" android:text="3,2" android:textColor="@color/on_dark" android:textSize="17sp" />
         </LinearLayout>
-        <ProgressBar android:id="@+id/bike_bar" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="8dp"
-            android:layout_marginTop="3dp" android:layout_marginBottom="7dp" android:max="100" android:progress="49" android:progressDrawable="@drawable/widget_lane_bike" />
+        <ProgressBar android:id="@+id/bike_bar" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="6dp"
+            android:layout_marginTop="3dp" android:max="100" android:progress="40" android:progressDrawable="@drawable/widget_lane_bike" />
+        <TextView android:id="@+id/bike_goal" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1"
+            android:text="/ 8,9 km" android:textColor="@color/on_dark_muted" android:textSize="12sp" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:orientation="vertical">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
-            <ImageView android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/ic_run" android:tint="@color/on_dark_run" android:importantForAccessibility="no" />
-            <TextView android:id="@+id/run" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="6dp"
-                android:maxLines="1" android:text="21 / 53 km" android:textColor="@color/on_dark" android:textSize="13sp" android:textStyle="bold" />
+            <ImageView android:layout_width="16dp" android:layout_height="16dp" android:src="@drawable/ic_run" android:tint="@color/on_dark_run" android:importantForAccessibility="no" />
+            <TextView android:id="@+id/run" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="4dp" android:includeFontPadding="false"
+                android:fontFamily="@font/barlow_bold" android:maxLines="1" android:text="3,2" android:textColor="@color/on_dark" android:textSize="17sp" />
         </LinearLayout>
-        <ProgressBar android:id="@+id/run_bar" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="8dp"
+        <ProgressBar android:id="@+id/run_bar" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="6dp"
             android:layout_marginTop="3dp" android:max="100" android:progress="40" android:progressDrawable="@drawable/widget_lane_run" />
+        <TextView android:id="@+id/run_goal" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1"
+            android:text="/ 8,9 km" android:textColor="@color/on_dark_muted" android:textSize="12sp" />
     </LinearLayout>
 </LinearLayout>

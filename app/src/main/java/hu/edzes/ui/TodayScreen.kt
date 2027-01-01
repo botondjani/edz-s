@@ -1,5 +1,9 @@
 package hu.edzes.ui
 
+import hu.edzes.roller
+import hu.edzes.model.Moved
+import hu.edzes.data.Profiles
+import hu.edzes.data.PlanEdits
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.saveable.rememberSaveable
 import hu.edzes.model.swimMeters
@@ -108,16 +112,18 @@ fun TodayScreen(onTraining: () -> Unit, onHealth: () -> Unit) {
     val syncing by Sync.running.collectAsState()
     val health by HealthData.state.collectAsState()
     LaunchedEffect(syncing) { if (!syncing) HealthData.refresh(ctx) }
-    val name = remember { Sheet.config(ctx)?.nev.orEmpty() }
+    val name = remember { ctx.prefs.getString("sheet_name", "")!! }
     val syncStatus by Sync.status.collectAsState()
     var openActivity by remember { mutableStateOf<Long?>(null) }
     var raceOpen by rememberSaveable { mutableStateOf(false) }
+    var weekOpen by rememberSaveable { mutableStateOf(false) }
     val scroll = rememberScrollState()   // hogy visszalépéskor ugyanott folytatódjon
     val race = rememberRace()?.race
     if (raceOpen && race != null) return RaceDetail(race, activities, today) { raceOpen = false }
+    if (weekOpen) return WeekDetail(planned, activities, today) { weekOpen = false }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp).padding(bottom = 24.dp),
+        Modifier.fillMaxSize().pageScroll(scroll).padding(horizontal = 16.dp).padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -136,33 +142,24 @@ fun TodayScreen(onTraining: () -> Unit, onHealth: () -> Unit) {
         if ("hiba" in syncStatus || "FIGYELEM" in syncStatus) Notice(syncStatus)
         val todays = planned.filter { it.date == today.toEpochDay() }
         health.health?.let { easyDayHint(it, today) }?.let { EasyDayCard(it, todays.firstOrNull { p -> p.status == PLANNED }) }
+        UndoCard()
         SwapCard(planned, activities, today)
         val waiting = activities.filter { it.needsRoute }
         if (waiting.isNotEmpty())
-            Notice("${waiting.size} edzés útvonalának feltöltéséhez engedély kell. Koppints ide, és válaszd a „Minden útvonal engedélyezése” lehetőséget.") { openActivity = waiting.first().id }
+            Notice("${waiting.size} edzés útvonala engedélyre vár. Koppints ide, és válaszd: „Minden útvonal engedélyezése”.") { openActivity = waiting.first().id }
 
         val next = planned.firstOrNull { it.date > today.toEpochDay() && it.status == PLANNED }
         todays.forEach { HeroCard(it, start) }
-        if (todays.isEmpty()) Panel {
-            Text("Mára nincs terv", style = MaterialTheme.typography.titleLarge)
-            Text(
-                next?.let { "A következő: ${it.title}, ${fmtDay(LocalDate.ofEpochDay(it.date))}" } ?: "Pihenj, vagy indíts egy szabad edzést.",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline,
-            )
+        if (todays.isEmpty()) Text("Ma nincs terv, pihenhetsz.", style = MaterialTheme.typography.titleLarge)
+        if (next != null) {
+            Section("Következő edzés")
+            PlannedCard(next, start, showDate = true, change = true)
         }
-
         FilledTonalButton(onTraining, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Más edzés indítása vagy beírása") }
+        TodoCard(today)
+        WeekPanel(planned, activities, today, 0, onOpen = { weekOpen = true })
         HealthToday(health.health, today, onHealth)
         RaceCard(activities, today) { raceOpen = true }
-        WeekPanel(planned, activities, today, 0)
-        if (todays.isNotEmpty() && next != null) {
-            Section("Következő edzés")
-            PlannedCard(next, start, showDate = true)
-        }
-        activities.firstOrNull()?.let { a ->
-            Section("Legutóbbi edzés")
-            ActivityCard(a) { openActivity = a.id }
-        }
     }
     activities.firstOrNull { it.id == openActivity }?.let { ActivityDialog(it) { openActivity = null } }
 }
@@ -212,8 +209,7 @@ private fun EasyDayCard(hint: String, p: Planned?) {
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = {
                 val easier = workout.easier()
-                ctx.prefs.edit { putString("eased", "${p.id}|${p.workoutJson}") }
-                scope.launch { ctx.dao.update(p.copy(title = easier.title, workoutJson = Json.encodeToString(easier))) }
+                scope.launch { PlanEdits.apply(ctx, easier.title, listOf(Moved(p, p.copy(title = easier.title, workoutJson = Json.encodeToString(easier))))) }
             }) { Text("Könnyítek") }
             TextButton(onClick = { ctx.prefs.edit { putString("easy_refused", today) }; refused = true }) { Text("Marad az eredeti") }
         }
@@ -270,8 +266,8 @@ private fun HeroCard(p: Planned, onStart: (Workout, Long?) -> Unit) {
     val workout = remember(p.workoutJson) { p.workout() }
     val color = sportColor(p.sport)
     var entering by remember { mutableStateOf(false) }
-    val original = remember(p.workoutJson) { ctx.prefs.getString("eased", null)?.split('|', limit = 2)?.takeIf { it[0] == "${p.id}" && it[1] != p.workoutJson }?.get(1) }
     val solid = p.status == PLANNED && !entering
+    val outside = p.sport == "bike" || p.sport == "indoor" && !ctx.roller
     val ink = if (solid) onSport else MaterialTheme.colorScheme.onSurface
     Panel(color = if (solid) color else MaterialTheme.colorScheme.surfaceContainer, contentColor = ink) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -288,15 +284,15 @@ private fun HeroCard(p: Planned, onStart: (Workout, Long?) -> Unit) {
         if (entering) ManualEntry(p.sport, measuredS = null, Modifier.padding(top = 16.dp), plannedM = workout.swimMeters(), onDismiss = { entering = false }) { seconds, meters, from ->
             scope.launch { if (enterActivity(ctx, p.sport, p.title, from!!, seconds, meters, p)) entering = false }
         } else if (solid) {
-            Button({ onStart(workout, p.id) }, Modifier.padding(top = 16.dp).fillMaxWidth().heightIn(min = 56.dp), colors = ButtonDefaults.buttonColors(containerColor = ink, contentColor = color)) {
+            Button({ onStart(if (outside) workout.copy(sport = "bike") else workout, p.id) }, Modifier.padding(top = 16.dp).fillMaxWidth().heightIn(min = 56.dp), colors = ButtonDefaults.buttonColors(containerColor = ink, contentColor = color)) {
                 Glyph(R.drawable.ic_play, null)
-                Text(if (p.sport == "bike") "Indítás a szabadban" else "Indítás", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
+                Text(if (outside && ctx.roller) "Indítás a szabadban" else "Indítás", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
             }
             Links(Modifier.padding(top = 4.dp)) {
-                if (isRide(p.sport)) LinkButton(if (p.sport == "bike") "Inkább görgőn" else "Útvonallal", color = ink) { UiState.roller = RollerRequest(workout, p.id) }
-                if (p.sport == "indoor") LinkButton("Inkább a szabadban", color = ink) { onStart(workout.copy(sport = "bike"), p.id) }
+                LinkButton("Változtatnék", color = ink) { UiState.change = ChangeRequest(p.id) }
+                if (isRide(p.sport) && ctx.roller) LinkButton(if (p.sport == "bike") "Inkább görgőn" else "Útvonallal", color = ink) { UiState.roller = RollerRequest(workout, p.id) }
+                if (p.sport == "indoor" && ctx.roller) LinkButton("Inkább a szabadban", color = ink) { onStart(workout.copy(sport = "bike"), p.id) }
                 LinkButton("Már megcsináltam", color = ink) { entering = true }
-                original?.let { json -> LinkButton("Vissza az eredetire", color = ink) { scope.launch { ctx.dao.update(p.copy(title = Json.decodeFromString<Workout>(json).title, workoutJson = json)) } } }
             }
         }
     }
@@ -304,10 +300,10 @@ private fun HeroCard(p: Planned, onStart: (Workout, Long?) -> Unit) {
 
 /** Egy hét egy pillantásra, lapozható (ha van onOffset): naponként a sport ikonja (teli = kész), alatta az összesítő. */
 @Composable
-fun WeekPanel(planned: List<Planned>, activities: List<Activity>, today: LocalDate, offset: Int, onOffset: ((Int) -> Unit)? = null) {
+fun WeekPanel(planned: List<Planned>, activities: List<Activity>, today: LocalDate, offset: Int, onOffset: ((Int) -> Unit)? = null, onOpen: (() -> Unit)? = null) {
     val monday = today.plusWeeks(offset.toLong()).monday()
     val week = weekSummary(planned, activities, monday)
-    Panel {
+    Panel(if (onOpen != null) Modifier.opens(onOpen) else Modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(when (offset) { 0 -> "Ez a hét"; 1 -> "Jövő hét"; -1 -> "Múlt hét"; else -> "${monday.format(SHORT_DAY)} – ${monday.plusDays(6).format(SHORT_DAY)}" }, style = MaterialTheme.typography.titleMedium)
@@ -315,6 +311,7 @@ fun WeekPanel(planned: List<Planned>, activities: List<Activity>, today: LocalDa
             }
             if (onOffset != null) IconButton(onClick = { onOffset(offset - 1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Előző hét") }
             if (onOffset != null) IconButton(onClick = { onOffset(offset + 1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Következő hét") }
+            if (onOpen != null) Chevron()
         }
         Row(Modifier.padding(vertical = 12.dp)) {
             week.days.forEachIndexed { i, d ->
@@ -330,6 +327,23 @@ fun WeekPanel(planned: List<Planned>, activities: List<Activity>, today: LocalDa
             }
         }
         if (offset == 0 || week.days.any { it.done }) Text(week.totals, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline)
+    }
+}
+
+/** A legközelebbi teendő a felkészüléshez (nevezés, orvosi…), három héttel a határidő előtt jelenik meg. */
+@Composable
+private fun TodoCard(today: LocalDate) {
+    val ctx = LocalContext.current
+    val changed by Profiles.changed.collectAsState()
+    val todo = remember(changed, today) { Profiles.todos(ctx).firstOrNull() }?.takeIf { it.day <= today.plusDays(21) } ?: return
+    Panel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text("Teendő, ${todo.day.format(SHORT_DAY).removeSuffix(".")}-ig", style = MaterialTheme.typography.labelLarge, color = if (todo.day < today) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline)
+                Text(todo.title, style = MaterialTheme.typography.titleMedium)
+            }
+            FilledTonalButton({ Profiles.finish(ctx, todo) }) { Text("Megvan") }
+        }
     }
 }
 
@@ -355,7 +369,7 @@ private fun HealthConnectCard() {
         tick++
         scope.launch { Sync.run(ctx.applicationContext) }
     }
-    if (!granted) Notice("A Health Connect nincs összekapcsolva, ezért az órával (Fitbit / Google Health) mért edzések és a pulzus nem jelennek meg. Koppints ide az engedélyek megadásához.") {
+    if (!granted) Notice("Az órával mért edzésekhez és a pulzushoz koppints ide, és engedélyezd a Health Connectet.") {
         request.launch(Hc.REQUEST)
     }
 }

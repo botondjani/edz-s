@@ -427,6 +427,7 @@ class AppSmokeTest {
             Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT,
         )
         fakeTiles()
+        app.prefs.edit().putBoolean("roller", true).commit()
         rule.onNodeWithText("Más edzés indítása vagy beírása").assertIsDisplayed()
 
         // A táblázatból érkező terv: egy mai és egy jövő heti edzés
@@ -512,7 +513,6 @@ class AppSmokeTest {
         rule.onNodeWithText("Terhelés és regeneráció").performScrollTo().assertIsDisplayed()
         shot("statisztika-terheles")
         rule.onNodeWithText("Sportonként").performScrollTo()
-        rule.onNodeWithText("Ez a hónap").performScrollTo()
         shot("statisztika-sportok")
         rule.onNodeWithText("Saját rekordok").performScrollTo().performClick()
         rule.onNodeWithText("Leghosszabb úszás").assertExists()

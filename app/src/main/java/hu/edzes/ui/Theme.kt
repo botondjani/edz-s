@@ -1,5 +1,17 @@
 package hu.edzes.ui
 
+import hu.edzes.prefs
+import androidx.core.view.WindowCompat
+import androidx.core.content.edit
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.LocalOverscrollFactory
+import android.content.Context
+import android.app.Activity
 import androidx.compose.material3.contentColorFor
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
@@ -96,17 +108,34 @@ private val Type = Typography().run {
 
 fun numberStyle(sizeSp: Int) = TextStyle(fontFamily = Barlow, fontSize = (sizeSp * 1.1f).sp, lineHeight = (sizeSp * 1.15f).sp, fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM)
 
+/** A választott megjelenés: "" = ahogy a telefon, "light" vagy "dark". Induláskor az App tölti be. */
+object Look {
+    var mode by mutableStateOf("")
+    fun choose(ctx: Context, new: String) { mode = new; ctx.prefs.edit { putString("theme", new) } }
+}
+
 @Composable
-fun EdzesTheme(content: @Composable () -> Unit) = MaterialTheme(
-    colorScheme = if (isSystemInDarkTheme()) Dark else Light, typography = Type,
-    shapes = Shapes(small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(20.dp), large = RoundedCornerShape(20.dp)),
-) {
-    Surface(color = MaterialTheme.colorScheme.background, content = content)
+fun isDark() = when (Look.mode) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
+
+@Composable
+fun EdzesTheme(content: @Composable () -> Unit) {
+    val dark = isDark()
+    // Az állapotsor ikonjai az app választott módját kövessék, ne a telefonét.
+    val view = LocalView.current
+    (view.context as? Activity)?.window?.let { w ->
+        SideEffect { WindowCompat.getInsetsController(w, view).run { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark } }
+    }
+    MaterialTheme(
+        colorScheme = if (dark) Dark else Light, typography = Type,
+        shapes = Shapes(small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(20.dp), large = RoundedCornerShape(20.dp)),
+    ) {
+        CompositionLocalProvider(LocalOverscrollFactory provides RubberFactory) { Surface(color = MaterialTheme.colorScheme.background, content = content) }
+    }
 }
 
 /** Minden sportnak saját színe van, ugyanaz az egész appban és a widgeteken. */
 @Composable
-fun sportColor(sport: String, dark: Boolean = isSystemInDarkTheme()): Color = if (dark) when (sport) {
+fun sportColor(sport: String, dark: Boolean = isDark()): Color = if (dark) when (sport) {
     "run" -> Color(0xFFFF7A4D); "bike" -> Color(0xFF5AACFF); "indoor" -> Color(0xFFFF86B5); "swim" -> Color(0xFF2FCBD1); "strength" -> Color(0xFFB59BFF)
     "football" -> Color(0xFF5BD37A); "walk" -> Color(0xFFB2CF57); "hiit" -> Color(0xFFFFC857); else -> Color(0xFF9FB2C6)
 } else when (sport) {

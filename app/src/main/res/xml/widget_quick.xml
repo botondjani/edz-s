@@ -1,7 +1,7 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_quick_info"
     android:initialLayout="@layout/widget_quick"
-    android:minWidth="220dp" android:minHeight="72dp"
+    android:minWidth="220dp" android:minHeight="56dp"
     android:previewLayout="@layout/widget_quick"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="4" android:targetCellHeight="1"

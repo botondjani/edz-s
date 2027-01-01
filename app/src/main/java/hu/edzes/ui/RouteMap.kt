@@ -8,7 +8,6 @@ import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -103,7 +102,7 @@ fun RouteMap(
 ) {
     if (points.size < 2) return
     val ctx = LocalContext.current
-    val dark = isSystemInDarkTheme()
+    val dark = isDark()
     BoxWithConstraints(modifier.padding(vertical = 4.dp).fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceVariant)) {
         val w = constraints.maxWidth.toDouble()
         val h = constraints.maxHeight.toDouble()

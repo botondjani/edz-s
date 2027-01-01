@@ -16,6 +16,7 @@ import hu.edzes.model.Vital
 import hu.edzes.model.countdown
 import hu.edzes.model.monthLanes
 import hu.edzes.prefs
+import hu.edzes.roller
 import hu.edzes.ui.fmtHours
 import androidx.core.content.edit
 import kotlinx.serialization.Serializable
@@ -110,9 +111,10 @@ object Widgets {
         v.setTextViewText(R.id.number, left.first)
         v.setTextViewText(R.id.unit, left.second)
         v.setTextViewText(R.id.title, race.name)
-        val rows = listOf(R.id.swim to R.id.swim_bar, R.id.bike to R.id.bike_bar, R.id.run to R.id.run_bar)
-        monthLanes(race, activities, today).zip(rows) { lane, (text, bar) ->
-            v.setTextViewText(text, lane.text)
+        val rows = listOf(Triple(R.id.swim, R.id.swim_goal, R.id.swim_bar), Triple(R.id.bike, R.id.bike_goal, R.id.bike_bar), Triple(R.id.run, R.id.run_goal, R.id.run_bar))
+        monthLanes(race, activities, today).zip(rows) { lane, (text, goal, bar) ->
+            v.setTextViewText(text, lane.amount(lane.done))
+            v.setTextViewText(goal, if (lane.goal > 0) "/ ${lane.amount(lane.goal)}${lane.unit()}" else lane.unit().trim())
             v.setProgressBar(bar, 100, (lane.share * 100).roundToInt(), false)
             v.setContentDescription(bar, "${lane.name} ${lane.text}")
         }
@@ -126,7 +128,7 @@ object Widgets {
         v.setViewVisibility(R.id.numbers, if (left == null) View.GONE else View.VISIBLE)
         v.setTextViewText(R.id.number, left?.first)
         v.setTextViewText(R.id.unit, left?.second)
-        v.setTextViewText(R.id.title, if (left == null) "Add meg a versenyt az appban" else race.name)
+        v.setTextViewText(R.id.title, if (left == null) "Add meg a versenyt" else race.name)
         return v
     }
 
@@ -159,7 +161,7 @@ object Widgets {
             ?: planned.filter { it.date > today.toEpochDay() && it.status == PLANNED }.minByOrNull { it.date }
         if (p == null) {
             badge(ctx, v, "other", false)
-            text(v, "Edzés", "Nincs beírt edzés", "Koppints az app megnyitásához")
+            text(v, "Edzés", "Nincs beírt edzés", "")
             v.setViewVisibility(R.id.start, View.GONE)
             return v
         }
@@ -194,7 +196,7 @@ object Widgets {
         val week = weekSummary(planned, activities, today)
         v.setOnClickPendingIntent(R.id.root, open(ctx))
         v.setTextViewText(R.id.progress, week.progress)
-        v.setTextViewText(R.id.totals, week.totals)
+        v.setTextViewText(R.id.totals, week.time)
         v.removeAllViews(R.id.days)
         week.days.forEachIndexed { i, d ->
             val cell = RemoteViews(ctx.packageName, R.layout.widget_cell)
@@ -210,7 +212,7 @@ object Widgets {
     fun quick(ctx: Context): RemoteViews {
         val v = RemoteViews(ctx.packageName, R.layout.widget_quick)
         v.removeAllViews(R.id.days)
-        for ((sport, label) in listOf("run" to "Futás", "bike" to "Bringa", "indoor" to "Beltéri", "swim" to "Úszás", "strength" to "Súlyzós")) {
+        for ((sport, label) in listOf("run" to "Futás", "bike" to "Bringa", "swim" to "Úszás", "strength" to "Súlyzós", if (ctx.roller) "indoor" to "Görgő" else "football" to "Foci")) {
             val cell = RemoteViews(ctx.packageName, R.layout.widget_cell_large)
             cell.setTextViewText(R.id.label, label)
             badge(ctx, cell, sport, true)

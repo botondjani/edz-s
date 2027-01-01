@@ -260,7 +260,7 @@ val DAY_LETTERS = listOf("H", "K", "Sze", "Cs", "P", "Szo", "V")
 class DayMark(val sport: String?, val done: Boolean)
 
 /** A hét összesítője a főképernyőhöz és a widgethez. */
-class WeekSummary(val days: List<DayMark>, val progress: String, val totals: String)
+class WeekSummary(val days: List<DayMark>, val progress: String, val totals: String, val time: String)
 
 fun weekSummary(planned: List<Planned>, activities: List<Activity>, today: LocalDate): WeekSummary {
     val monday = today.monday()
@@ -280,5 +280,6 @@ fun weekSummary(planned: List<Planned>, activities: List<Activity>, today: Local
         if (acts.isEmpty()) "Ezen a héten még nem edzettél" else (listOf(time) + listOf("swim" to "úszás", "bike" to "bringa", "run" to "futás").mapNotNull { (sport, name) ->
             acts.filter { it.sport == sport }.sumOf { it.distanceM ?: 0.0 }.takeIf { it > 0 }?.let { "$name ${km(it)}" }
         }).joinToString(" · "),
+        if (acts.isEmpty()) "ezen a héten" else time,
     )
 }

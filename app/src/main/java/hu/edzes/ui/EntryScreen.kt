@@ -1,5 +1,6 @@
 package hu.edzes.ui
 
+import androidx.compose.foundation.layout.fillMaxSize
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -7,7 +8,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,7 +41,7 @@ fun EntryScreen(onClose: () -> Unit) {
     var sport by remember { mutableStateOf("run") }
     var date by remember { mutableStateOf(today) }
     var picking by remember { mutableStateOf(false) }
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize().pageScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Title("Edzés beírása utólag")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("run", "bike", "indoor", "swim", "strength", "football", "other").forEach { s ->

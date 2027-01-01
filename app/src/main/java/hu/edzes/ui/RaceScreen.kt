@@ -68,7 +68,7 @@ fun RaceCard(activities: List<Activity>, today: LocalDate, onOpen: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(if (race == null) "Versenyre készülsz?" else "${race.name} megvolt", style = MaterialTheme.typography.titleMedium)
-                Text("Add meg a ${if (race == null) "" else "következő "}versenyt, és itt látod, mennyi van hátra és hol tartasz.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium)
+                Text("Add meg a ${if (race == null) "" else "következő "}versenyt", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium)
             }
             Chevron()
         }
@@ -110,12 +110,10 @@ private fun Lanes(lanes: List<Lane>, expected: Float?) = lanes.forEach { l ->
 fun RaceDetail(race: Race, activities: List<Activity>, today: LocalDate, onClose: () -> Unit) = DetailPage(race.name, rememberScrollState(), onClose) {
     Surface(shape = MaterialTheme.shapes.medium, color = RaceBlue, contentColor = Color.White) {
         Column(Modifier.padding(16.dp)) {
-            Text("${today.format(MONTH_NAME).replaceFirstChar { it.uppercase() }}i cél", style = MaterialTheme.typography.titleMedium)
+            CardTitle("${today.format(MONTH_NAME).replaceFirstChar { it.uppercase() }}i cél", info = "A fehér jel mutatja, hol tartanál egyenletes tempóval. A havi cél a heti cél a hónap heteire számolva, a könnyebb heteket nem vonja le.")
             val lanes = monthLanes(race, activities, today)
             Lanes(lanes, today.dayOfMonth.toFloat() / today.lengthOfMonth())
             Text(raceHint(lanes, today), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyLarge)
-            Text("A fehér jel mutatja, hol tartanál egyenletes tempóval. A havi cél a heti cél a hónap heteire számolva, a könnyebb heteket nem vonja le.",
-                Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.8f))
         }
     }
     Panel {
@@ -123,12 +121,11 @@ fun RaceDetail(race: Race, activities: List<Activity>, today: LocalDate, onClose
         weekLanes(race, activities, today).forEach { DetailRow(it.name, it.amount(it.done) + it.unit(), if (it.goal > 0) "cél ${it.amount(it.goal)}" else null) }
     }
     Panel {
-        Text("A verseny távjai", style = MaterialTheme.typography.titleMedium)
+        CardTitle("A verseny távjai", info = "Jobbra az utolsó nyolc hét leghosszabb szabadtéri vagy uszodai edzése.")
         listOf("swim" to "Úszás", "bike" to "Bringa", "run" to "Futás").forEachIndexed { i, (sport, name) ->
             val longest = activities.filter { it.sport == sport && dayOfMs(it.startMs) > today.minusDays(56) }.maxOfOrNull { it.distanceM ?: 0.0 } ?: 0.0
             DetailRow(name, "${kmText((race.legsKm.getOrNull(i) ?: 0.0) * 1000)} km", "volt ${kmText(longest)} km")
         }
-        Text("Jobbra az utolsó nyolc hét leghosszabb szabadtéri vagy uszodai edzése.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline)
     }
     Panel {
         Text("Dátumok", style = MaterialTheme.typography.titleMedium)
@@ -170,8 +167,7 @@ fun RaceEditor(onDone: () -> Unit) {
         }
     }
     Panel {
-        Text("Heti cél", style = MaterialTheme.typography.titleMedium)
-        Text("Ebből lesz a havi sáv. Amelyiket üresen hagyod, ott csak az látszik, mennyi volt.", Modifier.padding(vertical = 4.dp), style = MaterialTheme.typography.bodyMedium)
+        CardTitle("Heti cél", info = "Ebből lesz a havi sáv. Amelyiket üresen hagyod, ott csak az látszik, mennyi volt.")
         NumberField("Úszás (km)", swim, Modifier.fillMaxWidth(), decimal = true) { swim = it }
         NumberField("Bringa és görgő (perc)", bike, Modifier.fillMaxWidth().padding(top = 8.dp)) { bike = it }
         NumberField("Futás (km)", run, Modifier.fillMaxWidth().padding(top = 8.dp), decimal = true) { run = it }

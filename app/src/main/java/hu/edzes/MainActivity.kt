@@ -1,5 +1,8 @@
 package hu.edzes
 
+import hu.edzes.ui.ChangeScreen
+import hu.edzes.ui.ChangeRequest
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import hu.edzes.ui.SettingsPage
 import android.app.PendingIntent
 import android.app.PictureInPictureParams
@@ -80,6 +83,8 @@ object UiState {
     var startRequest by mutableStateOf<String?>(null)
     /** Nem null: a görgőzés előtti képernyő látszik. */
     var roller by mutableStateOf<RollerRequest?>(null)
+    /** Nem null: a terv változtatásának képernyője látszik. */
+    var change by mutableStateOf<ChangeRequest?>(null)
     /** Utólagos beírás képernyője. */
     var entry by mutableStateOf(false)
     /** Az app most a videó fölött lebegő kis ablak. */
@@ -178,6 +183,7 @@ fun EdzesApp() = EdzesTheme {
     val player by Player.state.collectAsState()
     val finished by Player.finished.collectAsState()
     StartRequests()
+    val kept = rememberSaveableStateHolder()   // visszalépéskor ugyanaz a fül, ugyanott
     @Composable fun Full(onBack: () -> Unit, content: @Composable () -> Unit) {
         BackHandler(onBack = onBack)
         Surface(Modifier.fillMaxSize()) { Box(Modifier.safeDrawingPadding()) { content() } }
@@ -188,7 +194,8 @@ fun EdzesApp() = EdzesTheme {
         UiState.settings -> Full({ UiState.settings = false }) { SettingsScreen() }
         UiState.roller != null -> Full({ UiState.roller = null }) { RollerScreen(UiState.roller ?: return@Full) { UiState.roller = null } }
         UiState.entry -> Full({ UiState.entry = false }) { EntryScreen { UiState.entry = false } }
-        else -> Tabs()
+        UiState.change != null -> Full({ UiState.change = null }) { ChangeScreen(UiState.change ?: return@Full) { UiState.change = null } }
+        else -> kept.SaveableStateProvider("fulek") { Tabs() }
     }
 }
 
@@ -211,6 +218,7 @@ private fun StartRequests() {
 private fun Tabs() {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val tabs = listOf("Ma" to R.drawable.ic_today, "Edzések" to R.drawable.ic_run, "Statisztika" to R.drawable.ic_stats, "Egészség" to R.drawable.ic_health)
+    BackHandler(tab != 0) { tab = 0 }   // a vissza gomb előbb a főoldalra visz, csak onnan lép ki
     Scaffold(bottomBar = {
         NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
             tabs.forEachIndexed { i, (label, icon) ->

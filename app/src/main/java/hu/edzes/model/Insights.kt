@@ -30,11 +30,12 @@ fun swapKey(a: Activity, p: Planned) = "${a.id}:${p.id}"
 fun Workout.easier(): Workout {
     val title = "$title (könnyebb)"
     if (!isCardio(sport)) return copy(title = title, blocks = blocks.map { if (it.sets > 1) it.copy(sets = it.sets - 1) else it })
+    if (swimMeters() != null) return resized((minutes()!! * 0.7).roundToInt()).copy(title = title)
     val steps = steps()
     val meters = steps.sumOf { it.distanceM ?: 0 }
     val seconds = steps.sumOf { it.durationS ?: 0 }
     // Ami időre megy, abból idő lesz; a vegyes (táv és idő) edzés távja 6:30/km-rel, bringán 2:30/km-rel számít.
-    val total = seconds + (meters * if (isRide(sport)) 0.15 else if (sport == "swim") 1.5 else 0.39).roundToInt()
+    val total = seconds + (meters * secondsPerMeter(sport)).roundToInt()
     return copy(title = title, target = "Z2", blocks = if (total == 0) emptyList() else listOf(Block("segment", "Könnyű", durationS = (total * 0.7 / 60).roundToInt().coerceAtLeast(1) * 60, target = "Z2")))
 }
 

@@ -1,5 +1,13 @@
 package hu.edzes.ui
 
+import hu.edzes.UiState
+import androidx.compose.ui.layout.layout
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.Color
 import hu.edzes.model.Step
 import android.Manifest
@@ -133,7 +141,34 @@ fun rememberStarter(): (Workout, Long?) -> Unit {
 fun Title(text: String) = Text(text, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(top = 12.dp, bottom = 8.dp))
 
 @Composable
-fun Section(text: String) = Text(text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
+fun Section(text: String, info: String? = null) = Row(Modifier.padding(top = 12.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(text, style = MaterialTheme.typography.titleMedium)
+    info?.let { Info(it) }
+}
+
+/** Kártya címe; opens: koppintásra részletek nyílnak. */
+@Composable
+fun CardTitle(text: String, opens: Boolean = false, info: String? = null) = Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(text, Modifier.weight(1f, fill = opens), style = MaterialTheme.typography.titleMedium)
+    info?.let { Info(it) }
+    if (opens) Chevron()
+}
+
+/** Kis ⓘ gomb: a magyarázat csak koppintásra jelenik meg. A sort nem teszi magasabbá, a koppintható területe viszont nagy. */
+@Composable
+fun Info(text: String) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Box(
+            Modifier.layout { m, c -> val p = m.measure(c.copy(minHeight = 0)); val h = 24.dp.roundToPx(); layout(p.width, h) { p.place(0, (h - p.height) / 2) } }
+                .size(44.dp).clip(CircleShape).clickable(onClickLabel = "Magyarázat") { open = true },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Outlined.Info, "Mit jelent?", Modifier.size(20.dp), tint = LocalContentColor.current.copy(alpha = 0.7f)) }
+        DropdownMenu(open, onDismissRequest = { open = false }) {
+            Text(text, Modifier.padding(horizontal = 16.dp, vertical = 8.dp).widthIn(max = 280.dp), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
 
 /** Az edzés szerkezete oszlopokban: szélesség = hossz, magasság = intenzitás (célzóna). color: színes kártyán a zónaszínek helyett. */
 @Composable
@@ -159,7 +194,6 @@ fun PlannedMenu(p: Planned, onStart: (Workout, Long?) -> Unit, workout: Workout)
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
-    var moving by remember { mutableStateOf(false) }
     fun save(new: Planned) { menu = false; scope.launch { ctx.dao.update(new) } }
     Box {
         IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Műveletek") }
@@ -168,17 +202,15 @@ fun PlannedMenu(p: Planned, onStart: (Workout, Long?) -> Unit, workout: Workout)
                 // Az egymás utáni, azonos sorozatszámú gyakorlatok körökben is mehetnek (A, B, C, A, B, C…).
                 if (workout.canCircuit()) DropdownMenuItem({ Text("Indítás körökben") }, onClick = { menu = false; onStart(workout.asCircuit(), p.id) })
                 DropdownMenuItem({ Text("Megjelölöm késznek") }, onClick = { save(p.copy(status = DONE)) })
-                DropdownMenuItem({ Text("Kihagyom") }, onClick = { save(p.copy(status = SKIPPED)) })
+                DropdownMenuItem({ Text("Változtatnék") }, onClick = { menu = false; UiState.change = ChangeRequest(p.id) })
             } else DropdownMenuItem({ Text("Visszaállítás") }, onClick = { save(p.copy(status = PLANNED, activityId = null)) })
-            DropdownMenuItem({ Text("Áthelyezés") }, onClick = { menu = false; moving = true })
             DropdownMenuItem({ Text("Törlés") }, onClick = { menu = false; scope.launch { ctx.dao.deletePlanned(p.id) } })
         }
     }
-    if (moving) DatePick(LocalDate.ofEpochDay(p.date), onDismiss = { moving = false }) { save(p.copy(date = it.toEpochDay())) }
 }
 
 @Composable
-fun PlannedCard(p: Planned, onStart: (Workout, Long?) -> Unit, showDate: Boolean = false) {
+fun PlannedCard(p: Planned, onStart: (Workout, Long?) -> Unit, showDate: Boolean = false, change: Boolean = false) {
     val workout = remember(p.workoutJson) { p.workout() }
     Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
         Row(Modifier.padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -189,9 +221,10 @@ fun PlannedCard(p: Planned, onStart: (Workout, Long?) -> Unit, showDate: Boolean
                     Text(it.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)
                 }
                 Text(p.title, style = MaterialTheme.typography.titleMedium)
-                (workout.summary() + listOfNotNull(workout.notes)).forEach {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                workout.summary().ifEmpty { listOfNotNull(workout.notes) }.forEach {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                if (change && p.status == PLANNED) LinkButton("Változtatnék") { UiState.change = ChangeRequest(p.id) }
             }
             if (p.status == PLANNED)
                 IconButton(onClick = { onStart(workout, p.id) }) { Glyph(R.drawable.ic_play, "${p.title} indítása", tint = sportColor(p.sport)) }

@@ -1,27 +1,27 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_bg_night"
-    android:paddingHorizontal="16dp" android:paddingVertical="8dp">
+    android:paddingHorizontal="16dp" android:paddingVertical="6dp">
     <LinearLayout android:id="@+id/days" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="center_vertical"
         android:baselineAligned="false" android:orientation="horizontal">
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="4" android:orientation="vertical">
             <TextView android:id="@+id/sleep" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false"
-                android:fontFamily="@font/barlow_bold" android:maxLines="1" android:text="7 ó 20 p" android:textColor="@color/on_dark" android:textSize="25sp" />
+                android:fontFamily="@font/barlow_bold" android:maxLines="1" android:text="7 ó 20 p" android:textColor="@color/on_dark" android:textSize="22sp" />
             <TextView android:id="@+id/sleep_label" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end"
                 android:maxLines="1" android:text="alvás" android:textColor="@color/on_dark_muted" android:textSize="12sp" />
         </LinearLayout>
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="3" android:orientation="vertical">
             <TextView android:id="@+id/hr" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false"
-                android:fontFamily="@font/barlow_bold" android:maxLines="1" android:text="52" android:textColor="@color/on_dark" android:textSize="25sp" />
+                android:fontFamily="@font/barlow_bold" android:maxLines="1" android:text="52" android:textColor="@color/on_dark" android:textSize="22sp" />
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end"
                 android:maxLines="1" android:text="nyug. pulzus" android:textColor="@color/on_dark_muted" android:textSize="12sp" />
         </LinearLayout>
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="2" android:orientation="vertical">
             <TextView android:id="@+id/hrv" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false"
-                android:fontFamily="@font/barlow_bold" android:maxLines="1" android:text="64" android:textColor="@color/on_dark" android:textSize="25sp" />
+                android:fontFamily="@font/barlow_bold" android:maxLines="1" android:text="64" android:textColor="@color/on_dark" android:textSize="22sp" />
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end"
                 android:maxLines="1" android:text="HRV" android:textColor="@color/on_dark_muted" android:textSize="12sp" />
         </LinearLayout>
     </LinearLayout>
     <TextView android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="center_vertical" android:visibility="gone"
-        android:text="Még nincs mai adat. Koppints az app megnyitásához." android:textColor="@color/on_dark" android:textSize="14sp" />
+        android:text="Még nincs mai adat" android:textColor="@color/on_dark" android:textSize="14sp" />
 </FrameLayout>

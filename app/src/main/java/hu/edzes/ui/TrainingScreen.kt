@@ -1,5 +1,6 @@
 package hu.edzes.ui
 
+import hu.edzes.roller
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -80,7 +81,7 @@ fun TrainingScreen() {
                             }
                         }
                         if (more) {
-                            StartRow("indoor", "Görgő") { UiState.roller = RollerRequest() }
+                            if (ctx.roller) StartRow("indoor", "Görgő") { UiState.roller = RollerRequest() }
                             StartRow("strength", "Súlyzós") { start(Workout("Súlyzós edzés", "strength"), null) }
                             StartRow("football", "Foci") { start(Workout(sportName("football"), "football"), null) }
                             StartRow("hiit", "Intervall") { intervalDialog = true }
@@ -99,11 +100,12 @@ fun TrainingScreen() {
         }
 
         item { WeekPanel(planned, activities, today, week) { week = it } }
+        item { UndoCard() }
         items(plans, key = { "terv${it.id}" }) { PlannedCard(it, start, showDate = true) }
 
         item { Text("Korábbi edzések", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleLarge) }
         if (activities.isEmpty()) item {
-            Text("Még nincs edzés. Az órával mért edzések a Health Connectből, a többi a Stravából érkezik.", style = MaterialTheme.typography.bodyMedium)
+            Text("Még nincs edzés.", style = MaterialTheme.typography.bodyMedium)
         }
         activities.groupBy { YearMonth.from(dayOf(it.startMs)) }.forEach { (month, list) ->
             item(key = month.toString()) {

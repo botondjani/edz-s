@@ -22,6 +22,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
+import hu.edzes.ui.Look
 import hu.edzes.widget.Widgets
 import java.util.concurrent.TimeUnit
 
@@ -32,6 +33,7 @@ class App : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        Look.mode = prefs.getString("theme", "")!!
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, "Edzés közben", NotificationManager.IMPORTANCE_LOW)
         )
@@ -51,4 +53,6 @@ val Context.app get() = applicationContext as App
 val Context.dao: EdzesDao get() = app.db.dao()
 /** Max pulzus a zónákhoz. Amíg nincs beírva, 200-zal számolunk. */
 val Context.maxHr: Int get() = prefs.getInt("max_hr", 0).takeIf { it > 0 } ?: 200
+/** Van-e görgőd; amíg nincs, az app nem ajánl görgőzést. */
+val Context.roller: Boolean get() = prefs.getBoolean("roller", false)
 val Context.prefs: SharedPreferences get() = getSharedPreferences("edzes", Context.MODE_PRIVATE)

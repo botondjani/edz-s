@@ -1,5 +1,7 @@
 package hu.edzes.ui
 
+import hu.edzes.data.Profiles
+import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.offset
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -13,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -104,10 +105,14 @@ fun SettingsScreen() {
     val syncStatus by Sync.status.collectAsState()
     fun on(key: String, default: Boolean) = prefs.getBoolean(key, default)
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().pageScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { Title("Beállítások") }
             IconButton({ UiState.settings = false }, Modifier.offset(x = 12.dp)) { Icon(Icons.Default.Close, "Bezárás") }
+        }
+        Section("Megjelenés")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("" to "Mint a telefon", "light" to "Világos", "dark" to "Sötét").forEach { (mode, label) -> FilterChip(Look.mode == mode, onClick = { Look.choose(ctx, mode) }, label = { Text(label) }) }
         }
         Section("Edzés")
         Group {
@@ -125,7 +130,7 @@ fun SettingsScreen() {
         Section("Telefon")
         Group {
             Entry(SettingsPage.WIDGETS, R.drawable.ic_today, sportColor("swim"), "Hat widget a kezdőképernyőre")
-            Entry(SettingsPage.DATA, R.drawable.ic_history, sportColor("other"), "Minden adat egy fájlban")
+            Entry(SettingsPage.DATA, R.drawable.ic_history, sportColor("other"), "Mentés, betöltés, személyes fájl")
         }
         val version = remember { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }
         Text("Verzió: $version" + if (syncStatus.isNotEmpty()) "\nUtolsó szinkron: $syncStatus" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
@@ -181,21 +186,18 @@ private fun ColumnScope.Page(page: SettingsPage) {
                 }
             }
             Panel {
-                PrefSwitch("auto_pause", true, "Automatikus szünet", "Ha megállsz, az óra is megáll. Futásnál, bringánál és sétánál.")
+                PrefSwitch("roller", false, "Van görgőm", "Amíg nincs, az app nem ajánlja.")
+                PrefSwitch("auto_pause", true, "Automatikus szünet", "Ha megállsz, az óra is megáll.")
                 PrefSwitch("live_hr", true, "Élő pulzus", "Bluetooth-on az óráról vagy mellkaspántról.")
             }
             Panel {
-                Text("Nem jön az élő pulzus?", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Az órának sugároznia kell a pulzust. Fitbit Air: Google Health app → bal felül Kapcsolatok → az eszközöd → Pulzus megosztása (Share heart rate) → " +
-                        "Kezdés (Get started), és ha kéri, „Mindig látható”. Fitbit Edge / Charge 6: az órán lehúzva → Broadcast HR.",
-                    Modifier.padding(top = 4.dp, bottom = 12.dp), style = MaterialTheme.typography.bodyMedium,
-                )
+                CardTitle("Nem jön az élő pulzus?", info = "Az órának sugároznia kell a pulzust. Fitbit Air: Google Health app → bal felül Kapcsolatok → az eszközöd → Pulzus megosztása (Share heart rate) → " +
+                        "Kezdés (Get started), és ha kéri, „Mindig látható”. Fitbit Edge / Charge 6: az órán lehúzva → Broadcast HR.")
                 HeartRateTest()
             }
         }
         SettingsPage.VOICE -> Panel {
-            PrefSwitch("voice", true, "Hangbemondás", "Szakaszváltáskor, és ha tartósan eltérsz a célzónától vagy a céltempótól. Közben a zene halkul.")
+            PrefSwitch("voice", true, "Hangbemondás", "Váltáskor, és ha tartósan eltérsz a céltól.")
             PrefSwitch("say_splits", false, "Részidő", "Kilométerenként, bringán 5 km-enként.")
             PrefSwitch("hr_every", false, "Pulzus", "2,5 percenként.")
             PrefSwitch("drink", false, "Ivás", "15 percenként emlékeztet.")
@@ -227,10 +229,7 @@ private fun ColumnScope.Page(page: SettingsPage) {
             Panel {
                 PrefSwitch("auto_upload", true, "Automatikus feltöltés", "Minden edzés magától felkerül.")
                 PrefSwitch("upload_walks", false, "Séták is", "Alapból a séta nem megy fel.")
-                Text(
-                    "Ha be van kapcsolva, a Google Health → Strava közvetlen szinkront kapcsold ki, különben dupla edzések lehetnek.",
-                    Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline,
-                )
+                Text("A Google Health → Strava szinkront kapcsold ki, különben dupla edzés lehet.", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium)
             }
         }
         SettingsPage.SHEET -> Panel {
@@ -283,14 +282,15 @@ private fun ColumnScope.Page(page: SettingsPage) {
                 if (uri != null) scope.launch {
                     runCatching {
                         val json = withContext(Dispatchers.IO) { ctx.contentResolver.openInputStream(uri)!!.use { it.reader().readText() } }
+                        if ("\"edzesProfil\"" in json) { Profiles.import(ctx, json); return@runCatching ctx.toast("A személyes beállítások betöltve") }
                         restoring = Json.decodeFromString<Backup>(json)
-                    }.onFailure { ctx.toast("Ez nem az app mentési fájlja") }
+                    }.onFailure { ctx.toast("Ezt a fájlt az app nem ismeri") }
                 }
             }
-            Text("A mentés minden programot, tervet és edzést tartalmaz egy JSON fájlban – elemzéshez Claude-nak is feltölthető.", style = MaterialTheme.typography.bodyMedium)
+            Text("Minden terv és edzés egy fájlban.", style = MaterialTheme.typography.bodyMedium)
             FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(onClick = { export.launch("edzes-mentes-${LocalDate.now()}.json") }) { Text("Mentés fájlba") }
-                FilledTonalButton(onClick = { import.launch(arrayOf("application/json")) }) { Text("Visszaállítás") }
+                FilledTonalButton(onClick = { import.launch(arrayOf("application/json")) }) { Text("Betöltés fájlból") }
             }
             restoring?.let { b ->
                 AlertDialog(
@@ -313,7 +313,7 @@ private fun WidgetPage() {
     val canPin = remember { manager.isRequestPinAppWidgetSupported }
     Panel {
         listOf(
-            Triple(RaceWidget::class.java, "Verseny", "Hány hét van hátra, és a havi cél három sávja"),
+            Triple(RaceWidget::class.java, "Verseny", "Hány hét van hátra, és a havi cél"),
             Triple(CountdownWidget::class.java, "Visszaszámláló", "Kicsi, csak a hátralévő idő"),
             Triple(HealthWidget::class.java, "Hogy vagy ma?", "Alvás, nyugalmi pulzus, HRV"),
             Triple(TodayWidget::class.java, "Mai edzés", "Egy koppintással indul"),

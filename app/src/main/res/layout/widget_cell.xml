@@ -3,10 +3,10 @@
     android:gravity="center_horizontal" android:orientation="vertical">
     <TextView android:id="@+id/label" android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:maxLines="1" android:text="H" android:textColor="@color/widget_muted" android:textSize="12sp" />
-    <FrameLayout android:layout_width="30dp" android:layout_height="30dp" android:layout_marginTop="3dp">
+    <FrameLayout android:layout_width="28dp" android:layout_height="28dp" android:layout_marginTop="2dp">
         <ImageView android:id="@+id/icon_bg" android:layout_width="match_parent" android:layout_height="match_parent"
             android:src="@drawable/widget_circle" android:tint="@color/sport_run" android:importantForAccessibility="no" />
-        <ImageView android:id="@+id/icon" android:layout_width="18dp" android:layout_height="18dp" android:layout_gravity="center"
+        <ImageView android:id="@+id/icon" android:layout_width="17dp" android:layout_height="17dp" android:layout_gravity="center"
             android:src="@drawable/ic_run" android:tint="@color/on_sport" android:importantForAccessibility="no" />
     </FrameLayout>
 </LinearLayout>

@@ -62,32 +62,32 @@ class WidgetTest {
     private fun View.text(id: Int) = findViewById<TextView>(id).text.toString()
 
     private fun all(suffix: String) {
-        val v = render("widget-mai-$suffix", Widgets.today(ctx, planned, listOf(run), today), 350, 84)
+        val v = render("widget-mai-$suffix", Widgets.today(ctx, planned, listOf(run), today), 350, 66)
         assertEquals(listOf("Mai edzés", "Résztávos futás", "6 × 400 m · Z4"), listOf(R.id.label, R.id.title, R.id.sub).map { v.text(it) })
         assertEquals(View.VISIBLE, v.findViewById<View>(R.id.start).visibility)
         // Tegnapi nézőpontból: kész, az eredménnyel, indítógomb nélkül.
-        val done = render("widget-kesz-$suffix", Widgets.today(ctx, planned, listOf(run), today.minusDays(1)), 350, 84)
+        val done = render("widget-kesz-$suffix", Widgets.today(ctx, planned, listOf(run), today.minusDays(1)), 350, 66)
         assertEquals(listOf("Mára kész", "8,05 km · 54:30"), listOf(R.id.label, R.id.sub).map { done.text(it) })
         assertEquals(View.GONE, done.findViewById<View>(R.id.start).visibility)
         // Pihenőnap: a következő edzés látszik.
-        val next = render("widget-kovetkezo-$suffix", Widgets.today(ctx, planned, listOf(run), today.plusDays(2)), 350, 84)
+        val next = render("widget-kovetkezo-$suffix", Widgets.today(ctx, planned, listOf(run), today.plusDays(2)), 350, 66)
         assertEquals("Holnap" to "Tekerés", next.text(R.id.label) to next.text(R.id.title))
-        val week = render("widget-het-$suffix", Widgets.week(ctx, planned, listOf(run), today), 350, 130)
-        assertEquals("1/4 kész" to "54 p · futás 8,05 km", week.text(R.id.progress) to week.text(R.id.totals))
-        render("widget-gyors-$suffix", Widgets.quick(ctx), 350, 92)
+        val week = render("widget-het-$suffix", Widgets.week(ctx, planned, listOf(run), today), 350, 66)
+        assertEquals("1/4 kész" to "54 p", week.text(R.id.progress) to week.text(R.id.totals))
+        render("widget-gyors-$suffix", Widgets.quick(ctx), 350, 66)
 
         val race = Race("Teszt triatlon", "2027-06-12", listOf(1.5, 40.0, 10.0), Goal(1.4, 70.0, 14.0))
-        val lanes = render("widget-verseny-$suffix", Widgets.race(ctx, race, listOf(run), today), 350, 160)
+        val lanes = render("widget-verseny-$suffix", Widgets.race(ctx, race, listOf(run), today), 350, 66)
         assertEquals(listOf("23", "hét", "Teszt triatlon"), listOf(R.id.number, R.id.unit, R.id.title).map { lanes.text(it) })
-        assertEquals(listOf("0,0 / 6,2 km", "0:00 / 5:10 óra", "8,0 / 62,0 km"), listOf(R.id.swim, R.id.bike, R.id.run).map { lanes.text(it) })
+        assertEquals(listOf("0,0", "/ 6,2 km", "0:00", "/ 5:10 óra", "8,0", "/ 62,0 km"), listOf(R.id.swim, R.id.swim_goal, R.id.bike, R.id.bike_goal, R.id.run, R.id.run_goal).map { lanes.text(it) })
         assertEquals(13, lanes.findViewById<ProgressBar>(R.id.run_bar).progress)
-        render("widget-vissza-$suffix", Widgets.countdown(ctx, race, today), 170, 84)
+        render("widget-vissza-$suffix", Widgets.countdown(ctx, race, today), 170, 66)
         // Verseny nélkül és a verseny után is ugyanaz a teendő látszik.
-        for (r in listOf(null, race.copy(date = "2026-12-29"))) assertEquals("Add meg a versenyt az appban", render("widget-nincs-verseny-$suffix", Widgets.race(ctx, r, emptyList(), today), 350, 160).text(R.id.title))
-        val health = render("widget-egeszseg-$suffix", Widgets.health(ctx, HealthDay("$today", 7 * 3600 + 1200, 78, 52, 64), today), 350, 84)
+        for (r in listOf(null, race.copy(date = "2026-12-29"))) assertEquals("Add meg a versenyt", render("widget-nincs-verseny-$suffix", Widgets.race(ctx, r, emptyList(), today), 350, 66).text(R.id.title))
+        val health = render("widget-egeszseg-$suffix", Widgets.health(ctx, HealthDay("$today", 7 * 3600 + 1200, 78, 52, 64), today), 350, 66)
         assertEquals(listOf("7 ó 20 p", "alvás, 78 pont", "52", "64"), listOf(R.id.sleep, R.id.sleep_label, R.id.hr, R.id.hrv).map { health.text(it) })
         // A tegnapi adat nem számít mainak.
-        val old = render("widget-nincs-adat-$suffix", Widgets.health(ctx, HealthDay("${today.minusDays(1)}", 20_000), today), 350, 84)
+        val old = render("widget-nincs-adat-$suffix", Widgets.health(ctx, HealthDay("${today.minusDays(1)}", 20_000), today), 350, 66)
         assertEquals(View.VISIBLE to View.GONE, old.findViewById<View>(R.id.empty).visibility to old.findViewById<View>(R.id.days).visibility)
     }
 
