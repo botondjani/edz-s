@@ -57,11 +57,11 @@ data class Tour(val id: String, val name: String, val points: List<TourPoint>, v
         elevationGain(listOf(at(from).ele) + points.filter { it.m > from && it.m < to }.map { it.ele } + at(to).ele)
 }
 
-/** Összes emelkedés; a 2 méternél kisebb hullámzás mérési zajnak számít. */
+/** Összes emelkedés; a 2 méternél kisebb hullámzás (fel és le is) mérési zajnak számít. */
 fun elevationGain(alts: List<Double>): Double {
     var gain = 0.0
     var base = alts.firstOrNull() ?: return 0.0
-    for (a in alts) if (a - base >= 2) { gain += a - base; base = a } else if (a < base) base = a
+    for (a in alts) if (a - base >= 2) { gain += a - base; base = a } else if (base - a >= 2) base = a
     return gain
 }
 

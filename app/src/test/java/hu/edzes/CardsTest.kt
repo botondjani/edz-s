@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -33,6 +35,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,7 +57,7 @@ class CardsTest {
 
     private fun await(condition: () -> Boolean) {
         repeat(250) { rule.waitForIdle(); if (condition()) return; Thread.sleep(20) }
-        error("A feltétel 5 mp alatt sem teljesült")
+        error("A feltétel 5 mp alatt sem teljesült. A képernyőn:\n" + rule.onAllNodes(isRoot()).printToString(Int.MAX_VALUE))
     }
     private fun shown(text: String) = await { rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
     private fun plan(w: Workout, day: LocalDate) = runBlocking {
@@ -62,6 +65,9 @@ class CardsTest {
         dao.plannedOn(day.toEpochDay()).last().id
     }
     private fun plan(id: Long) = runBlocking { dao.plannedById(id) }!!
+
+    /** Ha egy másik teszt félbeszakadt, a megnyitott képernyője ne maradjon itt. */
+    @Before fun home() { UiState.settings = false; UiState.entry = false; UiState.roller = null; UiState.pip = false }
 
     /** A beolvasott egészségadat közös a tesztek közt: üresen adjuk tovább. */
     @After fun clear() {
