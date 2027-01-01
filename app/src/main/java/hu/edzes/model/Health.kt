@@ -21,8 +21,9 @@ class Night(val startMs: Long, val endMs: Long, val parts: List<SleepPart>) {
     val efficiency = asleepS * 1000.0 / (endMs - startMs)
 
     /**
-     * Saját alváspontszám, 0–100: alvásidő (50 pont, 8 óránál teljes), mély és REM arány (25, 40%-nál teljes), hatékonyság (25, 92%-nál teljes).
-     * A Google pontszámát a Health Connect nem adja át, ez attól eltérhet. Szakaszok nélkül nincs pontszám.
+     * Saját alváspontszám, 0–100. Minden rész csak kivételes éjszakán teljes, hogy a jó és az átlagos éjszaka elváljon; a skála a Google
+     * közölt sávjaihoz igazodik (a legtöbben 72–83 közt vannak). A Google pontszámát a Health Connect nem adja át, ez attól eltérhet.
+     * Szakaszok nélkül nincs pontszám.
      */
     val score: Int? get() = scoreParts?.sumOf { it.points }
 
@@ -30,9 +31,18 @@ class Night(val startMs: Long, val endMs: Long, val parts: List<SleepPart>) {
         if (parts.none { it.stage == SleepStage.REM || it.stage == SleepStage.DEEP }) return null
         fun part(label: String, max: Int, value: Double, zero: Double, full: Double) = ScorePart(label, (max * ((value - zero) / (full - zero)).coerceIn(0.0, 1.0)).roundToInt(), max)
         val restoring = (seconds(SleepStage.REM) + seconds(SleepStage.DEEP)).toDouble() / asleepS
-        return listOf(part("Alvásidő", 50, asleepS / 3600.0, 4.0, 8.0), part("Mély és REM aránya", 25, restoring, 0.15, 0.40), part("Hatékonyság", 25, efficiency, 0.70, 0.92))
+        return listOf(
+            part("Alvásidő", 45, asleepS / 3600.0, 3.0, 8.5), part("Mély és REM aránya", 25, restoring, 0.20, 0.60),
+            part("Hatékonyság", 15, efficiency, 0.80, 1.0), part("Ébredések", 15, -awakenings.toDouble(), -4.0, 0.0),
+        )
     }
+
+    /** Hányszor volt ébren legalább 5 percig. */
+    val awakenings get() = parts.count { it.stage == SleepStage.AWAKE && it.endMs - it.startMs >= 5 * 60_000 }
 }
+
+/** A Google alváspont-sávjai. */
+fun scoreLabel(score: Int) = when { score >= 90 -> "kiváló"; score >= 80 -> "jó"; score >= 60 -> "közepes"; else -> "gyenge" }
 
 /** Naponként egy éjszaka: a leghosszabb alvás (a délutáni szunyókálás és a más appból jövő másolat kimarad). */
 fun mainNights(all: List<Night>): List<Night> = all.groupBy { it.day }.values.map { d -> d.maxBy { it.asleepS } }.sortedBy { it.endMs }
@@ -80,6 +90,19 @@ fun normalRange(vital: Vital, readings: List<Reading>): ClosedFloatingPointRange
     val mean = v.average()
     val half = maxOf(1.5 * sqrt(v.sumOf { (it - mean) * (it - mean) } / v.size), vital.minHalf)
     return mean - half..mean + half
+}
+
+/** Az érték a szokásos sávhoz mérve, öt fokozatban; null, ha még nincs sáv. A sáv középső harmada az átlagos. */
+fun verdict(vital: Vital, readings: List<Reading>, value: Double): String? {
+    val range = normalRange(vital, readings) ?: return null
+    val off = (value - (range.start + range.endInclusive) / 2) / ((range.endInclusive - range.start) / 2)
+    return when {
+        off > 1 -> "↑ szokatlanul magas"
+        off > 1.0 / 3 -> "kicsit magas"
+        off < -1 -> "↓ szokatlanul alacsony"
+        off < -1.0 / 3 -> "kicsit alacsony"
+        else -> "átlagos"
+    }
 }
 
 /**

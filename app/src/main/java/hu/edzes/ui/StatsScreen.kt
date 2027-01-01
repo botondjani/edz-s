@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import hu.edzes.model.diaryStory
 import hu.edzes.model.easyShare
 import hu.edzes.model.formSeries
 import hu.edzes.model.kmText
@@ -58,7 +59,22 @@ private val SPORTS = listOf("run" to "Futás", "bike" to "Kerékpár", "indoor" 
 private fun sportBucket(sport: String) = if (SPORTS.any { it.first == sport }) sport else "gym"
 
 @Composable
-fun StatsContent(activities: List<Activity>) {
+fun StatsScreen() {
+    val (_, activities) = rememberData()
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+        Title("Statisztika")
+        val story = diaryStory(activities, LocalDate.now())
+        Panel {
+            Text(story.first(), style = MaterialTheme.typography.titleLarge)
+            story.drop(1).forEach { Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        StatsContent(activities)
+        ShareSection()
+    }
+}
+
+@Composable
+private fun StatsContent(activities: List<Activity>) {
     val ctx = LocalContext.current
     val maxHr = ctx.maxHr
     val feedback by remember { ctx.dao.feedbacks() }.collectAsState(emptyList())
@@ -68,8 +84,6 @@ fun StatsContent(activities: List<Activity>) {
     val today = LocalDate.now()
     val firstWeek = today.monday().minusWeeks(WEEKS - 1L)
     val byWeek = (0 until WEEKS).map { w -> activities.filter { dayOfMs(it.startMs).monday() == firstWeek.plusWeeks(w.toLong()) } }
-
-    ShareSection()
 
     val week = byWeek.last()
     Section("Ez a hét")

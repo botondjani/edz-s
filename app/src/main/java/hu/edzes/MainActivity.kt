@@ -43,7 +43,8 @@ import kotlinx.coroutines.flow.map
 import hu.edzes.sync.Strava
 import hu.edzes.sync.Sync
 import hu.edzes.ui.HealthScreen
-import hu.edzes.ui.HistoryScreen
+import hu.edzes.ui.StatsScreen
+import hu.edzes.ui.TrainingScreen
 import hu.edzes.ui.PlayerScreen
 import hu.edzes.ui.SettingsScreen
 import hu.edzes.ui.TodayScreen
@@ -201,7 +202,7 @@ private fun StartRequests() {
 @Composable
 private fun Tabs() {
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = listOf("Edzés" to R.drawable.ic_today, "Naplóm" to R.drawable.ic_history, "Egészség" to R.drawable.ic_health)
+    val tabs = listOf("Ma" to R.drawable.ic_today, "Edzések" to R.drawable.ic_run, "Statisztika" to R.drawable.ic_stats, "Egészség" to R.drawable.ic_health)
     Scaffold(bottomBar = {
         NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
             tabs.forEachIndexed { i, (label, icon) ->
@@ -213,7 +214,7 @@ private fun Tabs() {
         }
     }) { padding ->
         Box(Modifier.padding(padding)) {
-            when (tab) { 0 -> TodayScreen(); 1 -> HistoryScreen(); else -> HealthScreen() }
+            when (tab) { 0 -> TodayScreen(onTraining = { tab = 1 }, onHealth = { tab = 3 }); 1 -> TrainingScreen(); 2 -> StatsScreen(); else -> HealthScreen() }
         }
     }
 }

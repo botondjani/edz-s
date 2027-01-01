@@ -554,11 +554,12 @@ class LogicTest {
         val good = night(-20, s[2] to 240, s[3] to 120, s[1] to 120, s[0] to 20)   // 8 óra alvás, 500 perc az ágyban
         assertEquals(8 * 3600, good.asleepS)
         assertEquals(0.96, good.efficiency, 0.001)
-        assertEquals(100, good.score)
+        assertEquals(83, good.score)   // 8 óra: 41, 50% mély és REM: 19, 96% hatékonyság: 12, egy ébredés: 11 (kerekítve)
         assertEquals(day, good.day)
         assertEquals(-20, hu.edzes.model.bedMinutes(good.startMs))
         val short = night(60, s[2] to 200, s[3] to 40, s[0] to 60)
-        assertEquals(13, short.score)   // 4 óra: 0, 17% mély: 1,7, 80% hatékonyság: 11,4 pont
+        assertEquals(19, short.score)   // 4 óra: 8, 17% mély: 0, 80% hatékonyság: 0, egy ébredés: 11
+        assertEquals(listOf("kiváló", "jó", "közepes", "gyenge"), listOf(90, 89, 79, 59).map(hu.edzes.model::scoreLabel))
         assertNull(night(0, s[2] to 60).score)
         // naponként a leghosszabb alvás marad, a délutáni szunyókálás kimarad
         assertEquals(listOf(good), hu.edzes.model.mainNights(listOf(night(840, s[2] to 40), good)))

@@ -36,6 +36,8 @@ import hu.edzes.data.Templates
 import hu.edzes.data.Tours
 import hu.edzes.data.Tracks
 import hu.edzes.model.buildTour
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.performTextReplacement
 import hu.edzes.model.intervalWorkout
 import org.junit.Assert.assertTrue
@@ -78,7 +80,9 @@ class AppSmokeTest {
         rule.waitForIdle()
         captureScreenRoboImage("build/outputs/roborazzi/$name.png")
     }
-    private fun tab(name: String) = rule.onNodeWithText(name).performClick()
+    private fun tab(name: String) = rule.onNode(hasText(name) and isSelectable()).performClick()
+    private fun openStart() { tab("Edzések"); rule.onNodeWithText("Indítás és terv").performClick() }
+    private fun openPast() { tab("Edzések"); rule.onNodeWithText("Korábbi edzések").performClick() }
     /** Megvárja a háttérszálakon futó adatbázis-műveleteket, közben a fő szál üzeneteit is feldolgozza. */
     private fun await(condition: () -> Boolean) {
         repeat(250) {
@@ -110,9 +114,9 @@ class AppSmokeTest {
 
         // Mentett sablonból indítunk (a szerkesztő ablakot a Robolectric nem tudja nyugalmi állapotba hozni).
         Templates.save(app, listOf(intervalWorkout("run", "", 10, 400, true, 90, 6, 5)))
-        tab("Naplóm")
-        tab("Edzés")
-        shot("ma-inditas")
+        tab("Ma")
+        tab("Edzések")
+        shot("edzesek-inditas")
         rule.onNodeWithText("6 × 400 m / 90 mp").performScrollTo().performClick()
         val service = Robolectric.buildService(PlayerService::class.java).create().startCommand(0, 0)
         rule.waitForIdle()
@@ -168,7 +172,7 @@ class AppSmokeTest {
         }
         val tour = buildTour("kor", "Dombos kör", points)!!
         Tours.save(app, tour.copy(doneM = 6000.0))
-        tab("Edzés")
+        openStart()
         rule.onNodeWithText("Görgő").performScrollTo().performClick()
         await { rule.onAllNodesWithText("Dombos kör").fetchSemanticsNodes().isNotEmpty() }
         shot("gorgo-valaszto")
@@ -216,7 +220,7 @@ class AppSmokeTest {
         val dao = rule.activity.app.db.dao()
         val before = runBlocking { dao.activities().first() }.size
         fun enter() {
-            tab("Edzés")
+            openStart()
             rule.onNodeWithText("Edzés beírása utólag").performScrollTo().performClick()
             rule.onNodeWithText("Súlyzós edzés").performClick()
             rule.onNodeWithText("Tegnap").performClick()
@@ -275,7 +279,7 @@ class AppSmokeTest {
     /** GPS nélküli edzés gyorsindítása: idő mérése, a táv beírása a végén. */
     private fun withoutGps(tile: String, sport: String, distance: String, label: String): Activity {
         val app = rule.activity.app
-        tab("Edzés")
+        openStart()
         rule.onNodeWithText(tile).performScrollTo().performClick()
         if (sport == "indoor") {
             rule.onNodeWithText("Csak indítás").performClick()
@@ -302,7 +306,7 @@ class AppSmokeTest {
     /** Foci: GPS-szel indul, a részleteknél hőtérkép van útvonal és tempó helyett (kitalált meccs). */
     private fun football() {
         val app = rule.activity.app
-        tab("Edzés")
+        openStart()
         rule.onNodeWithText("Foci").performScrollTo().performClick()
         val service = Robolectric.buildService(PlayerService::class.java).create().startCommand(0, 0)
         idle(5)
@@ -321,7 +325,7 @@ class AppSmokeTest {
         }
         val id = runBlocking { app.db.dao().insert(Activity(source = "app", sport = "football", title = "Szerdai meccs", startMs = start, durationS = 3600, distanceM = 5200.0, avgHr = 150)) }
         Tracks.write(app, id, points)
-        tab("Naplóm")
+        openPast()
         await { rule.onAllNodesWithText("Szerdai meccs").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Szerdai meccs").performClick()
         await { runCatching { rule.onNodeWithText("Hőtérkép").performScrollTo().assertIsDisplayed() }.isSuccess }
@@ -375,12 +379,14 @@ class AppSmokeTest {
             Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT,
         )
         fakeTiles()
-        rule.onNodeWithText("Edzés indítása most").assertIsDisplayed()
+        rule.onNodeWithText("Más edzés indítása vagy beírása").assertIsDisplayed()
 
         // A táblázatból érkező terv: egy mai és egy jövő heti edzés
         runBlocking { app.db.dao().insertPlanned(Sheet.parsePlan(answer).first) }
         await { rule.onAllNodesWithText("Indítás").fetchSemanticsNodes().size == 1 }
         shot("ma")
+        openStart()
+        rule.onNodeWithText("Edzés indítása most").assertIsDisplayed()
         rule.onNodeWithText("Otthoni erő B").performScrollTo()
         shot("ma-otthoni-ero")
         rule.onNodeWithContentDescription("Következő hét").performScrollTo().performClick()
@@ -391,6 +397,7 @@ class AppSmokeTest {
         rule.onNodeWithText("Ez a hét").assertIsDisplayed()
 
         // Edzés: 2 sorozat pihenővel, majd időzített plank
+        tab("Ma")
         rule.onAllNodesWithText("Indítás")[0].performScrollTo().performClick()
         val service = Robolectric.buildService(PlayerService::class.java).create().startCommand(0, 0)
         rule.waitForIdle()
@@ -431,7 +438,7 @@ class AppSmokeTest {
 
         intervalRun()
 
-        tab("Naplóm")
+        openPast()
         await { runCatching { rule.onNodeWithText("Felsőtest A").assertIsDisplayed() }.isSuccess }
         shot("elozmenyek")
         rule.onNodeWithText("Felsőtest A").performClick()
@@ -451,8 +458,8 @@ class AppSmokeTest {
         lateEntry()
         football()
         healthTab()
-        tab("Naplóm")
-        rule.onNodeWithText("Statisztika").performClick()
+        tab("Statisztika")
+        shot("statisztika-fent")
         rule.onNodeWithText("Edzettség és fáradtság").performScrollTo().assertIsDisplayed()
         shot("statisztika")
         rule.onNodeWithText("Terhelés és regeneráció").performScrollTo()
@@ -463,7 +470,7 @@ class AppSmokeTest {
         shot("statisztika-lent")
         val report = runBlocking { hu.edzes.ui.buildReport(app, 4) }
         assertTrue(report, "Futás: 6 × 400 m / 90 mp" in report && "- Gyors: 4" in report && "Súlyzós edzés: Felsőtest A" in report)
-        tab("Edzés")
+        tab("Ma")
         shot("ma-kesz")
         rule.onNodeWithContentDescription("Beállítások").performScrollTo().performClick()
         shot("beallitasok")

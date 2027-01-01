@@ -71,6 +71,8 @@ import hu.edzes.model.Vital
 import hu.edzes.model.bedMinutes
 import hu.edzes.model.easyDayHint
 import hu.edzes.model.normalRange
+import hu.edzes.model.scoreLabel
+import hu.edzes.model.verdict
 import hu.edzes.model.weekVsBefore
 import hu.edzes.sync.Hc
 import hu.edzes.sync.Sync
@@ -171,9 +173,6 @@ fun HealthScreen() {
 
 private const val SLEEP = "alvas"
 
-private fun verdict(v: Double, range: ClosedFloatingPointRange<Double>) =
-    if (v > range.endInclusive) "↑ szokatlanul magas" else if (v < range.start) "↓ szokatlanul alacsony" else null
-
 @Composable
 private fun Modifier.opens(onOpen: (() -> Unit)?) =
     if (onOpen == null) this else clip(MaterialTheme.shapes.medium).clickable(onClickLabel = "Részletek", onClick = onOpen)
@@ -220,10 +219,9 @@ private fun VitalDetail(vital: Vital, readings: List<Reading>, onClose: () -> Un
         Text("Mit jelent?", Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.titleMedium)
         Text(vital.about, style = MaterialTheme.typography.bodyMedium)
     }
-    val range = normalRange(vital, readings)
     Panel {
         Text("Naponta", style = MaterialTheme.typography.titleMedium)
-        readings.asReversed().forEach { r -> DetailRow(fmtDay(r.day), "${vital.format(r.value)} ${vital.unit}", range?.let { verdict(r.value, it)?.replace("szokatlanul ", "").orEmpty() }) }
+        readings.asReversed().forEach { r -> DetailRow(fmtDay(r.day), "${vital.format(r.value)} ${vital.unit}", verdict(vital, readings, r.value)?.replace("szokatlanul ", "")) }
     }
 }
 
@@ -241,14 +239,15 @@ private fun SleepDetail(nights: List<Night>, onClose: () -> Unit) {
             DetailRow("Alvás", fmtHours(n.asleepS), "átlag ${fmtHours(avg(nights) { it.asleepS })}")
             val staged = nights.filter { it.parts.isNotEmpty() }
             if (n.parts.isNotEmpty()) SleepStage.entries.forEach { s -> DetailRow(s.label, fmtHours(n.seconds(s)), "átlag ${fmtHours(avg(staged) { it.seconds(s) })}") }
+            DetailRow("Ébredések (5 perctől)", "${n.awakenings}", "átlag ${"%.1f".format(HU, staged.map { it.awakenings }.ifEmpty { listOf(0) }.average())}")
             DetailRow("Lefekvés", fmtMinutes(bedMinutes(n.startMs)), "átlag ${fmtMinutes(avg(nights) { bedMinutes(it.startMs) })}")
             DetailRow("Ébredés", fmtMinutes(wakeMinutes(n)), "átlag ${fmtMinutes(avg(nights, ::wakeMinutes))}")
         }
         n.scoreParts?.let { parts ->
             Panel {
-                Text("Miből áll a ${n.score} pont?", style = MaterialTheme.typography.titleMedium)
+                Text("Miből áll a ${n.score} pont? (${scoreLabel(n.score!!)})", style = MaterialTheme.typography.titleMedium)
                 parts.forEach { DetailRow(it.label, "${it.points} / ${it.max}") }
-                Text("Saját számítás: 8 óra alvásnál, 40% mély és REM aránynál és 92% hatékonyságnál jár a teljes pont.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                Text("Saját számítás. Teljes pont 8 és fél óra alvásért, 60% mély és REM arányért, 100% hatékonyságért jár, és ha nem voltál ébren 5 percnél tovább. 90 fölött kiváló, 80-tól jó, 60-tól közepes.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
             }
         }
         if (nights.size >= 2) Panel {
@@ -283,7 +282,7 @@ private fun SleepPanel(nights: List<Night>, back: Int, onBack: (Int) -> Unit, on
         }
         Row(Modifier.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             Stat("alvás", fmtHours(n.asleepS))
-            n.score?.let { Stat("pont (saját)", "$it") }
+            n.score?.let { Stat("pont, ${scoreLabel(it)}", "$it") }
             if (n.parts.isNotEmpty()) Stat("hatékonyság", "${(n.efficiency * 100).roundToInt()}%")
         }
         if (n.parts.isNotEmpty()) Row(Modifier.height(128.dp)) {
@@ -383,9 +382,9 @@ private fun VitalPanel(vital: Vital, readings: List<Reading>, onOpen: (() -> Uni
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.Bottom) {
             Text(vital.format(shown.value), style = MaterialTheme.typography.headlineMedium)
             Text(" ${vital.unit}", Modifier.padding(bottom = 4.dp).weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline)
-            range?.let {
+            verdict(vital, readings, shown.value)?.let {
                 Text(
-                    verdict(shown.value, it) ?: "✓ szokásos",
+                    it,
                     Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodyMedium,
                 )
             }

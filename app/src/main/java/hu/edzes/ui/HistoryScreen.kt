@@ -10,9 +10,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.Icons
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -22,12 +26,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -39,7 +40,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,7 +56,6 @@ import hu.edzes.data.Activity
 import hu.edzes.data.SetLog
 import hu.edzes.data.Tracks
 import hu.edzes.model.describe
-import hu.edzes.model.diaryStory
 import hu.edzes.model.fmtMeters
 import hu.edzes.model.hasPace
 import hu.edzes.model.heatmap
@@ -77,97 +76,52 @@ import hu.edzes.sync.mergePoints
 import hu.edzes.maxHr
 import hu.edzes.player.Player
 import androidx.compose.runtime.collectAsState
-import java.time.YearMonth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 private val TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy. MMM d. HH:mm", HU)
 
-@Composable
-fun HistoryScreen() {
-    val (_, activities) = rememberData()
-    var open by remember { mutableStateOf<Long?>(null) }
-    var stats by rememberSaveable { mutableStateOf(false) }
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        item {
-            Title("Naplóm")
-            val story = diaryStory(activities, LocalDate.now())
-            Panel(Modifier.padding(bottom = 8.dp)) {
-                Text(story.first(), style = MaterialTheme.typography.titleLarge)
-                story.drop(1).forEach { Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(!stats, onClick = { stats = false }, label = { Text("Edzések") })
-                FilterChip(stats, onClick = { stats = true }, label = { Text("Statisztika") })
-            }
-        }
-        if (stats) item { Column { StatsContent(activities) } }
-        else {
-            if (activities.isEmpty()) item {
-                Text("Még nincs edzés. Indíts egyet az Edzés fülről; az órával mért edzések a Health Connectből, a többi a Stravából érkezik.")
-            }
-            activities.groupBy { YearMonth.from(dayOf(it.startMs)) }.forEach { (month, list) ->
-                item(key = month.toString()) {
-                    Row(Modifier.padding(top = 20.dp, bottom = 4.dp), verticalAlignment = Alignment.Bottom) {
-                        Text(month.format(MONTH).replaceFirstChar { it.uppercase() }, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        Text("${list.size} edzés, ${fmtHours(list.sumOf { it.durationS })}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
-                    }
-                }
-                items(list, key = { it.id }) { a -> ActivityRow(a) { open = a.id } }
-            }
-        }
-    }
-    activities.firstOrNull { it.id == open }?.let { ActivityDialog(it) { open = null } }
-}
-
-private val MONTH = DateTimeFormatter.ofPattern("yyyy. LLLL", HU)
 fun fmtHours(s: Int) = if (s >= 3600) "${s / 3600} ó ${s % 3600 / 60} p" else "${s / 60} p"
 
-private fun Activity.stats() = listOfNotNull(
-    fmtClock(durationS.toLong()),
-    distanceM?.let(::fmtKm),
-    distanceM?.takeIf { it > 0 && hasPace(sport) }?.let { fmtPace((durationS / (it / 1000)).toInt(), sport) + " " + paceUnit(sport).removePrefix("perc") },
-    avgHr?.let { "♥ $it" },
-    calories?.let { "$it kcal" },
-).joinToString(" · ")
+/** A fő adatok, fontossági sorrendben, legfeljebb négy: táv, tempó, idő, pulzus; táv nélkül kalória is. */
+fun mainStats(a: Activity): List<Pair<String, String>> = listOfNotNull(
+    a.distanceM?.takeIf { it > 0 }?.let { "táv" to fmtKm(it) },
+    a.distanceM?.takeIf { it > 0 && hasPace(a.sport) }?.let { paceUnit(a.sport) to fmtPace((a.durationS / (it / 1000)).toInt(), a.sport) },
+    "idő" to fmtClock(a.durationS.toLong()),
+    a.avgHr?.let { "átlagpulzus" to "$it" },
+    a.calories?.let { "kcal" to "$it" },
+).take(4)
 
+/** A fő számok egy sorban. */
 @Composable
-fun ActivityRow(a: Activity, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        SportBadge(a.sport)
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(a.title, style = MaterialTheme.typography.titleMedium)
-            Text(
-                fmtDay(dayOf(a.startMs)) + "\n" + a.stats(),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (a.stravaId != null) Icon(Icons.Default.CheckCircle, "Fent van a Stravában", Modifier.size(20.dp), tint = Color(0xFF2E9E44))
-        else Text(
-            when {
-                a.stravaError != null -> "Strava ⚠"
-                a.needsRoute -> "Útvonal?"
-                else -> ""
-            },
-            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline,
-        )
-    }
+fun StatGrid(a: Activity, modifier: Modifier = Modifier, sizeSp: Int = 22) = Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val stats = mainStats(a)
+    stats.forEach { (label, value) -> Stat(label, value, Modifier.weight(1f), sizeSp) }
+    repeat(3 - stats.size) { Spacer(Modifier.weight(1f)) }
 }
 
-/** A fő számok kártyákban: idő, táv, tempó, pulzus. */
+/** Egy megtörtént edzés kártyája: név, nap, és alatta a fő adatok. */
 @Composable
-fun StatGrid(a: Activity, modifier: Modifier = Modifier) = Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-    Stat("idő", fmtClock(a.durationS.toLong()))
-    a.distanceM?.let { Stat("km", "%.2f".format(HU, it / 1000)) }
-    a.distanceM?.takeIf { it > 0 && hasPace(a.sport) }?.let { Stat(paceUnit(a.sport), fmtPace((a.durationS / (it / 1000)).toInt(), a.sport)) }
-    a.avgHr?.let { Stat("átlagpulzus", "$it") }
+fun ActivityCard(a: Activity, onClick: () -> Unit) = Surface(onClick, Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
+    Column(Modifier.padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SportBadge(a.sport)
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(a.title, style = MaterialTheme.typography.titleMedium)
+                Text(fmtDay(dayOf(a.startMs)) + if (a.estimated) " · becsült táv" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (a.stravaId != null) Icon(Icons.Default.CheckCircle, "Fent van a Stravában", Modifier.size(20.dp), tint = Color(0xFF2E9E44))
+            else if (a.stravaError != null || a.needsRoute)
+                Text(if (a.stravaError != null) "Strava ⚠" else "Útvonal?", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+        }
+        StatGrid(a, Modifier.padding(top = 12.dp), 20)
+    }
 }
 
 private fun ExerciseRoute.points() = route.map { TrackPoint(it.time.toEpochMilli(), it.latitude, it.longitude, it.altitude?.inMeters) }
@@ -267,16 +221,24 @@ fun ActivityDialog(a: Activity, onDismiss: () -> Unit) {
 
     Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
+            Column(Modifier.safeDrawingPadding()) {
+            // Ez görgetés közben is fent marad.
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    SportBadge(a.sport, 52.dp)
-                    Text(a.title, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.headlineMedium)
+                    SportBadge(a.sport, 44.dp)
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text(a.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(Instant.ofEpochMilli(a.startMs).atZone(ZoneId.systemDefault()).format(TIME_FORMAT), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                    }
+                    IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, "Edzés bezárása") }
                 }
-                Text(Instant.ofEpochMilli(a.startMs).atZone(ZoneId.systemDefault()).format(TIME_FORMAT), Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.outline)
                 StatGrid(a, Modifier.padding(vertical = 12.dp))
+            }
+            HorizontalDivider()
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
                 Text(
                     "Forrás: " + when (a.source) { "app" -> "ez az app"; "hc" -> "Health Connect"; else -> "Strava" } + " · terhelés: ${trainingLoad(a, maxHr, feedback?.difficulty).toInt()}" +
-                        (a.elevM?.takeIf { it >= 1 }?.let { " · emelkedés: ${it.toInt()} m" } ?: ""),
+                        (a.elevM?.takeIf { it >= 1 }?.let { " · emelkedés: ${it.toInt()} m" } ?: "") + (a.calories?.let { " · $it kcal" } ?: ""),
                     style = MaterialTheme.typography.bodySmall,
                 )
 
@@ -400,6 +362,7 @@ fun ActivityDialog(a: Activity, onDismiss: () -> Unit) {
                     }) { Text("Törlés") }
                     TextButton(onClick = onDismiss) { Text("Bezárás") }
                 }
+            }
             }
         }
     }

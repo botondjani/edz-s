@@ -64,7 +64,7 @@ fun EntryScreen(onClose: () -> Unit) {
 suspend fun enterActivity(ctx: Context, sport: String, title: String, startMs: Long, seconds: Int, meters: Double?, plan: Planned?): Boolean {
     val dao = ctx.dao
     dao.activitiesSince(startMs - 86_400_000).firstOrNull { !it.hidden && overlaps(it.startMs, it.durationS, startMs, seconds) }?.let {
-        withContext(Dispatchers.Main) { ctx.toast("Erre az időre már van edzésed a Naplómban: ${it.title}") }
+        withContext(Dispatchers.Main) { ctx.toast("Erre az időre már van edzésed: ${it.title}") }
         return false
     }
     val a = Activity(source = "app", sport = sport, title = title, startMs = startMs, durationS = seconds, distanceM = meters.takeIf { sport != "strength" && sport != "other" })

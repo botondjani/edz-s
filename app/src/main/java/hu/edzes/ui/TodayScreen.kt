@@ -16,7 +16,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -36,22 +35,23 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.PermissionController
 import hu.edzes.data.DONE
 import hu.edzes.data.SKIPPED
-import hu.edzes.data.Templates
+import hu.edzes.model.Health
+import hu.edzes.model.Vital
+import hu.edzes.model.scoreLabel
+import hu.edzes.model.verdict
+import androidx.compose.material3.FilledTonalButton
+import kotlin.math.roundToInt
 import hu.edzes.model.intervalWorkout
 import hu.edzes.model.Workout
-import hu.edzes.model.sportName
-import hu.edzes.model.steps
 import hu.edzes.model.summary
 import hu.edzes.sync.Hc
 import hu.edzes.sync.Sheet
@@ -96,7 +96,7 @@ import hu.edzes.player.store
 import java.time.format.DateTimeFormatter
 
 @Composable
-fun TodayScreen() {
+fun TodayScreen(onTraining: () -> Unit, onHealth: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val (planned, activities) = rememberData()
@@ -107,10 +107,7 @@ fun TodayScreen() {
     LaunchedEffect(syncing) { if (!syncing) HealthData.refresh(ctx) }
     val name = remember { Sheet.config(ctx)?.nev.orEmpty() }
     val syncStatus by Sync.status.collectAsState()
-    var intervalDialog by remember { mutableStateOf(false) }
     var openActivity by remember { mutableStateOf<Long?>(null) }
-    var week by rememberSaveable { mutableIntStateOf(0) }   // 0 = ez a hét, 1 = jövő hét…
-    var templates by remember { mutableStateOf(Templates.load(ctx)) }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
@@ -142,61 +139,43 @@ fun TodayScreen() {
         if (todays.isEmpty()) Panel {
             Text("Mára nincs terv", style = MaterialTheme.typography.titleLarge)
             Text(
-                next?.let { "A következő: ${it.title}, ${fmtDay(LocalDate.ofEpochDay(it.date))}" } ?: "Pihenj, vagy indíts egy szabad edzést lent.",
+                next?.let { "A következő: ${it.title}, ${fmtDay(LocalDate.ofEpochDay(it.date))}" } ?: "Pihenj, vagy indíts egy szabad edzést.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline,
             )
         }
 
-        Section("Edzés indítása most")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            QuickStart("run", "Futás") { start(Workout(sportName("run"), "run"), null) }
-            QuickStart("bike", "Bringa") { start(Workout(sportName("bike"), "bike"), null) }
-            QuickStart("indoor", "Görgő") { UiState.roller = RollerRequest() }
+        HealthToday(health.health, today, onHealth)
+        FilledTonalButton(onTraining, Modifier.fillMaxWidth()) { Text("Más edzés indítása vagy beírása") }
+        WeekPanel(planned, activities, today, 0)
+        if (todays.isNotEmpty() && next != null) {
+            Section("Következő edzés")
+            PlannedCard(next, start, showDate = true)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            QuickStart("swim", "Úszás") { start(Workout(sportName("swim"), "swim"), null) }
-            QuickStart("strength", "Súlyzós") { start(Workout("Súlyzós edzés", "strength"), null) }
-            QuickStart("football", "Foci") { start(Workout(sportName("football"), "football"), null) }
-            QuickStart("hiit", "Intervall") { intervalDialog = true }
+        activities.firstOrNull()?.let { a ->
+            Section("Legutóbbi edzés")
+            ActivityCard(a) { openActivity = a.id }
         }
-
-        TextButton(onClick = { UiState.entry = true }) { Text("Edzés beírása utólag") }
-
-        if (templates.isNotEmpty()) Section("Mentett edzések")
-        templates.forEach { t ->
-            Surface(onClick = { start(t, null) }, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
-                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SportBadge(t.sport)
-                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text(t.title, style = MaterialTheme.typography.titleMedium)
-                        // Erősítésnél a gyakorlatok neve elég, a teljes leírás túl hosszú lenne ide.
-                        val exercises = t.steps().mapNotNull { it.exercise }.distinct()
-                        Text(exercises.ifEmpty { null }?.joinToString(", ") ?: t.summary().joinToString(" · "), maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
-                    }
-                    IconButton(onClick = { templates = templates - t; Templates.save(ctx, templates) }) { Icon(Icons.Default.Close, "Törlés") }
-                }
-            }
-        }
-
-        WeekPanel(planned, activities, today, week) { week = it }
-        val monday = today.plusWeeks(week.toLong()).monday()
-        for (i in 0L..6L) {
-            val day = monday.plusDays(i)
-            // A mai terv felül látszik; amihez van mért edzés, annak az eredménye szerepel itt.
-            if (day != today) planned.filter { it.date == day.toEpochDay() && it.activityId == null }.forEach { PlannedCard(it, start, showDate = true) }
-            activities.filter { dayOf(it.startMs) == day }.forEach { a ->
-                Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
-                    Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { ActivityRow(a) { openActivity = a.id } }
-                }
-            }
-        }
-    }
-
-    if (intervalDialog) IntervalDialog(onDismiss = { intervalDialog = false }) { workout, save ->
-        if (save) { templates = templates + workout; Templates.save(ctx, templates) }
-        start(workout, null)
     }
     activities.firstOrNull { it.id == openActivity }?.let { ActivityDialog(it) { openActivity = null } }
+}
+
+/** A mai alvás és életjelek röviden; csak mai mérés látszik, régi adat nem. */
+@Composable
+private fun HealthToday(h: Health?, today: LocalDate, onOpen: () -> Unit) {
+    val night = h?.nights?.lastOrNull()?.takeIf { it.day == today }
+    val vitals = listOf(Vital.RESTING_HR, Vital.HRV).mapNotNull { v -> h?.vitals?.get(v)?.takeIf { it.lastOrNull()?.day == today }?.let { v to it } }
+    if (night == null && vitals.isEmpty()) return
+    Panel(Modifier.clip(MaterialTheme.shapes.medium).clickable(onClickLabel = "Egészség megnyitása", onClick = onOpen)) {
+        Text("Hogy vagy ma?", style = MaterialTheme.typography.titleMedium)
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            night?.let { Stat("alvás" + (it.score?.let { s -> " · $s pont" } ?: ""), fmtHours(it.asleepS), Modifier.weight(1.3f), 22) }
+            vitals.forEach { (v, r) ->
+                Stat(if (v == Vital.HRV) "HRV" else "nyugalmi pulzus", "${r.last().value.roundToInt()}", Modifier.weight(1f), 22)
+            }
+        }
+        val notes = listOfNotNull(night?.score?.let { "Alvás: ${scoreLabel(it)}" }) + vitals.mapNotNull { (v, r) -> verdict(v, r, r.last().value)?.let { "${if (v == Vital.HRV) "HRV" else "pulzus"}: $it" } }
+        if (notes.isNotEmpty()) Text(notes.joinToString(" · "), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 private val WEEKDAY_DATE = DateTimeFormatter.ofPattern("EEEE, MMMM d.", HU)
@@ -315,9 +294,9 @@ private fun HeroCard(p: Planned, onStart: (Workout, Long?) -> Unit) {
     }
 }
 
-/** Egy hét egy pillantásra, lapozható: naponként a sport ikonja (teli = kész), alatta az összesítő. */
+/** Egy hét egy pillantásra, lapozható (ha van onOffset): naponként a sport ikonja (teli = kész), alatta az összesítő. */
 @Composable
-private fun WeekPanel(planned: List<Planned>, activities: List<Activity>, today: LocalDate, offset: Int, onOffset: (Int) -> Unit) {
+fun WeekPanel(planned: List<Planned>, activities: List<Activity>, today: LocalDate, offset: Int, onOffset: ((Int) -> Unit)? = null) {
     val monday = today.plusWeeks(offset.toLong()).monday()
     val week = weekSummary(planned, activities, monday)
     Panel {
@@ -326,8 +305,8 @@ private fun WeekPanel(planned: List<Planned>, activities: List<Activity>, today:
                 Text(when (offset) { 0 -> "Ez a hét"; 1 -> "Jövő hét"; -1 -> "Múlt hét"; else -> "${monday.format(SHORT_DAY)} – ${monday.plusDays(6).format(SHORT_DAY)}" }, style = MaterialTheme.typography.titleMedium)
                 Text(week.progress, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
             }
-            IconButton(onClick = { onOffset(offset - 1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Előző hét") }
-            IconButton(onClick = { onOffset(offset + 1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Következő hét") }
+            if (onOffset != null) IconButton(onClick = { onOffset(offset - 1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Előző hét") }
+            if (onOffset != null) IconButton(onClick = { onOffset(offset + 1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Következő hét") }
         }
         Row(Modifier.padding(vertical = 12.dp)) {
             week.days.forEachIndexed { i, d ->
@@ -347,7 +326,7 @@ private fun WeekPanel(planned: List<Planned>, activities: List<Activity>, today:
 }
 
 @Composable
-private fun RowScope.QuickStart(sport: String, label: String, onClick: () -> Unit) = Surface(
+fun RowScope.QuickStart(sport: String, label: String, onClick: () -> Unit) = Surface(
     onClick, Modifier.weight(1f), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer,
 ) {
     Column(Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -375,7 +354,7 @@ private fun HealthConnectCard() {
 
 /** Intervall edzés összeállítása: bemelegítés, N × (munka idő vagy táv szerint + pihenő), levezetés. */
 @Composable
-private fun IntervalDialog(onDismiss: () -> Unit, onStart: (Workout, save: Boolean) -> Unit) {
+fun IntervalDialog(onDismiss: () -> Unit, onStart: (Workout, save: Boolean) -> Unit) {
     var sport by remember { mutableStateOf("run") }
     var name by remember { mutableStateOf("") }
     var warmup by remember { mutableStateOf("10") }

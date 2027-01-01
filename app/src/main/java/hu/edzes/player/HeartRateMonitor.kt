@@ -47,6 +47,9 @@ class HeartRateMonitor(
     private val tried = mutableSetOf<String>()
     private val refreshed = mutableSetOf<String>()   // a szolgáltatás-gyorsítótár ürítése eszközönként egyszer
     private val seen = mutableSetOf<String>()
+    private val advertised = mutableSetOf<String>()   // hirdetés miatt már soron kívül megpróbált eszközök
+
+    private var misses = 0                       // ennyi kör telt el egymás után pulzusmérő nélkül
 
     private val probeTimeout = Runnable { if (!streaming) { log("időtúllépés"); closeGatt(); tryNext() } }
     private val retry = Runnable { restart() }
@@ -60,6 +63,8 @@ class HeartRateMonitor(
                 val d = result.device
                 if (seen.add(d.address)) log("hirdet (pulzus): ${describe(result)}")
                 if (gatt?.device?.address == d.address) return@post
+                // Két kör közt most kezdett hirdetni: nem várunk a következő körig.
+                if (candidates.isEmpty() && gatt == null && advertised.add(d.address)) tried -= d.address
                 // A hirdetett pulzusszolgáltatású eszköz elsőbbséget kap a próbálgatással szemben.
                 candidates.removeAll { it.address == d.address }
                 candidates.addFirst(d)
@@ -130,6 +135,7 @@ class HeartRateMonitor(
                 if (g !== gatt) return@post
                 log("${name(g.device)}: pulzusszolgáltatás megvan, feliratkozás")
                 streaming = true
+                misses = 0
                 main.removeCallbacks(probeTimeout)
                 stopScan()
                 onStatus("kapcsolódva: ${name(g.device)}")
@@ -185,10 +191,11 @@ class HeartRateMonitor(
         if (!running || streaming || gatt != null) return
         val d = generateSequence { candidates.removeFirstOrNull() }.firstOrNull { tried.add(it.address) }
         if (d == null) {
-            // Elfogytak a jelöltek: 20 mp múlva újra (pl. ha a megosztást közben indították el a Google Health appban).
+            // Elfogytak a jelöltek: újra (pl. ha a megosztást közben indították el a Google Health appban). Egyre ritkábban
+            // (20 mp, majd legfeljebb 3 perc), mert minden kapcsolódás értesítést válthat ki a karkötő appjában.
             onStatus("nem található pulzusmérő, újrapróbálás…")
             main.removeCallbacks(retry)
-            main.postDelayed(retry, 20_000)
+            main.postDelayed(retry, minOf(20_000L shl misses++.coerceAtMost(4), 180_000L))
             return
         }
         onStatus("próbálkozás: ${name(d)}")
