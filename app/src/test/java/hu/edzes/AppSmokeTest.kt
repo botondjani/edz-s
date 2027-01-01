@@ -36,7 +36,9 @@ import hu.edzes.data.Templates
 import hu.edzes.data.Tours
 import hu.edzes.data.Tracks
 import hu.edzes.model.buildTour
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.performTextReplacement
 import hu.edzes.model.intervalWorkout
@@ -326,7 +328,7 @@ class AppSmokeTest {
         val id = runBlocking { app.db.dao().insert(Activity(source = "app", sport = "football", title = "Szerdai meccs", startMs = start, durationS = 3600, distanceM = 5200.0, avgHr = 150)) }
         Tracks.write(app, id, points)
         openPast()
-        await { rule.onAllNodesWithText("Szerdai meccs").fetchSemanticsNodes().isNotEmpty() }
+        await { runCatching { rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Szerdai meccs")) }.isSuccess }
         rule.onNodeWithText("Szerdai meccs").performClick()
         await { runCatching { rule.onNodeWithText("Hőtérkép").performScrollTo().assertIsDisplayed() }.isSuccess }
         repeat(10) { rule.waitForIdle(); Thread.sleep(50) }

@@ -173,7 +173,7 @@ private fun HealthToday(h: Health?, today: LocalDate, onOpen: () -> Unit) {
                 Stat(if (v == Vital.HRV) "HRV" else "nyugalmi pulzus", "${r.last().value.roundToInt()}", Modifier.weight(1f), 22)
             }
         }
-        val notes = listOfNotNull(night?.score?.let { "Alvás: ${scoreLabel(it)}" }) + vitals.mapNotNull { (v, r) -> verdict(v, r, r.last().value)?.let { "${if (v == Vital.HRV) "HRV" else "pulzus"}: $it" } }
+        val notes = listOfNotNull(night?.score?.let { "Alvás: ${scoreLabel(it)}" }) + vitals.mapNotNull { (v, r) -> verdict(v, r, r.last().value)?.let { "${if (v == Vital.HRV) "HRV" else "Pulzus"}: $it" } }
         if (notes.isNotEmpty()) Text(notes.joinToString(" · "), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
