@@ -157,7 +157,7 @@ private fun weekLabels(firstWeek: LocalDate) = (2 until WEEKS step 3).map { (it 
 private fun RecoveryCard(r: Recovery) = Panel {
     CardTitle("Terhelés és regeneráció", info = "Az utolsó 7 nap, mellette a megelőző hetek átlaga.")
     Text(r.verdict ?: "Még gyűlik az adat.", Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodyLarge)
-    r.rows.forEach { DetailRow(it.label, it.now, it.before?.let { b -> "előtte $b" }.orEmpty()) }
+    r.rows.forEach { DetailRow(it.label, it.now, it.before?.let { b -> "előtte $b" } ?: "".takeIf { r.rows.any { row -> row.before != null } }) }
 }
 
 @Composable

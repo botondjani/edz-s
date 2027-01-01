@@ -1,6 +1,7 @@
 package hu.edzes.ui
 
 import hu.edzes.roller
+import hu.edzes.model.countdown
 import hu.edzes.model.Moved
 import hu.edzes.data.Profiles
 import hu.edzes.data.PlanEdits
@@ -129,7 +130,7 @@ fun TodayScreen(onTraining: () -> Unit, onHealth: () -> Unit) {
         Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(greeting(LocalTime.now().hour, name), style = MaterialTheme.typography.headlineLarge)
-                Text(today.format(WEEKDAY_DATE).replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.outline)
+                Text(today.format(WEEKDAY_DATE).replaceFirstChar { it.uppercase() } + (race?.let { countdown(it.day, today) }?.let { (n, unit) -> " · $n $unit a versenyig" } ?: ""), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.outline)
             }
             if (syncing) CircularProgressIndicator(Modifier.offset(x = 12.dp).padding(12.dp).size(24.dp), strokeWidth = 2.dp)
             else IconButton(modifier = Modifier.offset(x = 12.dp), onClick = { scope.launch { Sync.run(ctx.applicationContext) } }) { Glyph(R.drawable.ic_sync, "Szinkronizálás") }

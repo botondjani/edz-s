@@ -111,7 +111,7 @@ fun SettingsScreen() {
             IconButton({ UiState.settings = false }, Modifier.offset(x = 12.dp)) { Icon(Icons.Default.Close, "Bezárás") }
         }
         Section("Megjelenés")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("" to "Mint a telefon", "light" to "Világos", "dark" to "Sötét").forEach { (mode, label) -> FilterChip(Look.mode == mode, onClick = { Look.choose(ctx, mode) }, label = { Text(label) }) }
         }
         Section("Edzés")
