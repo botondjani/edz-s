@@ -76,7 +76,7 @@ class FeaturesTest {
     }
 
     @Test fun `leggyorsabb szakasz`() {
-        val p = run(0, 2000 to 400, 1000 to 300, 2000 to 400)
+        val p = run(0, 2000 to 400, 1000 to 300, 2100 to 400)
         assertEquals(300.0, bestTime(p, 1000.0)!!.toDouble(), 4.0)
         assertEquals(1900.0, bestTime(p, 5000.0)!!.toDouble(), 12.0)
         assertNull(bestTime(p, 10_000.0))

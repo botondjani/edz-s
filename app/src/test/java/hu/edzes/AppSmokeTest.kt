@@ -166,10 +166,10 @@ class AppSmokeTest {
         move(3)
         assertTrue(Player.state.value!!.run { !paused && !autoPaused })
         // Oldalra húzva nagy számok.
-        rule.onRoot().performTouchInput { swipeLeft() }
+        rule.onRoot().performTouchInput { swipeLeft(right * 0.8f, right * 0.2f) }
         rule.onNodeWithText("perc/km").assertIsDisplayed()
         shot("futas-nagy-tempo")
-        repeat(2) { rule.onRoot().performTouchInput { swipeLeft() }; rule.waitForIdle() }
+        repeat(2) { rule.onRoot().performTouchInput { swipeLeft(right * 0.8f, right * 0.2f) }; rule.waitForIdle() }
         rule.onNodeWithText("1. km").assertIsDisplayed()
         shot("futas-nagy-reszidok")
         rule.onNodeWithText("Befejezés").performClick()

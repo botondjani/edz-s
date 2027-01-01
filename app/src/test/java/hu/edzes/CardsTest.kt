@@ -126,8 +126,8 @@ class CardsTest {
     @Test fun `nagy szamok pulzussal`() {
         show { PlayerScreen(PlayerState(Workout("Könnyű futás", "run", target = "40 perc · Z2"), 0, 1, Step("Könnyű futás", "Z2", durationS = 2400), null, 1_210_000, 1_210_000, 3450.0, false, true, 3450.0, 351, 142, 1190, 2, 2, splits = listOf(355, 349, 351))) }
         captureScreenRoboImage("build/outputs/roborazzi/futas-teljes-nezet.png")
-        repeat(2) { rule.onRoot().performTouchInput { swipeLeft() }; rule.waitForIdle() }
-        rule.onNodeWithText("Z2").assertExists()
+        repeat(2) { rule.onRoot().performTouchInput { swipeLeft(right * 0.8f, right * 0.2f) }; rule.waitForIdle() }
+        rule.onNodeWithText("könnyű").assertExists()
         captureScreenRoboImage("build/outputs/roborazzi/futas-nagy-pulzus.png")
     }
 

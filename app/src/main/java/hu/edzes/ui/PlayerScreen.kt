@@ -248,7 +248,6 @@ private fun ColumnScope.PlayerBody(state: PlayerState, entered: MutableMap<Strin
         }
         Metric(
             "pulzus" + (state.zone?.takeIf { it > 0 }?.let { " · Z$it" } ?: ""), state.heartRate?.toString() ?: "–", Modifier.weight(1f),
-            state.zone?.takeIf { it > 0 }?.let { ZONE_COLORS[it] } ?: Color.Unspecified,
         )
     }
     if (state.heartRate != null) ZoneBar(state.zone, state.targetZone)
@@ -290,9 +289,9 @@ private fun BigPages(state: PlayerState, modifier: Modifier, full: @Composable C
                 }
                 2 -> {
                     val zone = state.zone?.takeIf { it > 0 }
-                    HugeNumber(state.heartRate?.toString() ?: "–", "pulzus", zone?.let { ZONE_COLORS[it] } ?: Color.Unspecified)
+                    HugeNumber(state.heartRate?.toString() ?: "–", "pulzus")
                     Spacer(Modifier.weight(1f))
-                    HugeNumber(zone?.let { "Z$it" } ?: "–", zone?.let { ZONE_NAMES[it - 1].lowercase() } ?: "zóna", zone?.let { ZONE_COLORS[it] } ?: Color.Unspecified)
+                    HugeNumber(zone?.let { "Z$it" } ?: "–", zone?.let { ZONE_NAMES[it - 1].lowercase() } ?: "zóna")
                     ZoneBar(state.zone, state.targetZone)
                 }
                 else -> {
@@ -318,8 +317,8 @@ private fun BigPages(state: PlayerState, modifier: Modifier, full: @Composable C
 }
 
 @Composable
-private fun HugeNumber(value: String, label: String, color: Color = Color.Unspecified) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
-    Text(value, style = numberStyle(120), color = color, maxLines = 1, softWrap = false)
+private fun HugeNumber(value: String, label: String) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Text(value, style = numberStyle(120), maxLines = 1, softWrap = false)
     Text(label, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
@@ -461,8 +460,8 @@ private fun RoundButton(icon: Int, label: String, size: Dp, color: Color? = null
 }
 
 @Composable
-private fun Metric(label: String, value: String, modifier: Modifier, color: Color = Color.Unspecified) = Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-    Text(value, style = numberStyle(38), color = color, maxLines = 1)
+private fun Metric(label: String, value: String, modifier: Modifier) = Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+    Text(value, style = numberStyle(38), maxLines = 1)
     Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
@@ -504,13 +503,13 @@ private fun SetInput(index: Int, step: Step, entered: MutableMap<String, Pair<St
 private fun Stepper(label: String, value: String, step: Double, decimal: Boolean, onChange: (String) -> Unit) {
     fun bump(by: Double) = onChange(num(((value.toKg() ?: 0.0) + by).coerceAtLeast(0.0)))
     Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilledTonalButton(onClick = { bump(-step) }) { Text("−") }
+        FilledTonalButton(onClick = { bump(-step) }, Modifier.size(72.dp, 56.dp)) { Text("−", style = MaterialTheme.typography.titleLarge) }
         OutlinedTextField(
             value, onChange, Modifier.width(140.dp), label = { Text(label) }, singleLine = true,
             textStyle = MaterialTheme.typography.titleLarge.copy(textAlign = TextAlign.Center),
             keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number),
         )
-        FilledTonalButton(onClick = { bump(step) }) { Text("+") }
+        FilledTonalButton(onClick = { bump(step) }, Modifier.size(72.dp, 56.dp)) { Text("+", style = MaterialTheme.typography.titleLarge) }
     }
 }
 
