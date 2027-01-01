@@ -188,7 +188,7 @@ class AppSmokeTest {
         service.get().onStartCommand(android.content.Intent(PlayerService.HARDER), 0, 0)   // a kis ablak gombja
         assertEquals(gear, Player.state.value!!.gear)
         rule.runOnUiThread { UiState.pip = true }
-        shot("gorgo-kis-ablak")
+        rule.onNodeWithText("$gear. fokozat").assertIsDisplayed()
         rule.runOnUiThread { UiState.pip = false }
         rule.waitForIdle()
         val before = Player.state.value!!.totalDistM

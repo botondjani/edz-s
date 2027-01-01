@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import hu.edzes.model.Drift
 import hu.edzes.model.kmText
@@ -22,11 +23,14 @@ import hu.edzes.player.PlayerState
 fun PipContent(state: PlayerState) = Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
     val step = state.step
     Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.SpaceEvenly) {
-        Text(if (state.paused) "Szünetel" else step?.title ?: state.workout.title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("${state.gear ?: "–"}.", Modifier.weight(1f), style = numberStyle(46), color = sportColor("indoor"), maxLines = 1)
-            Text(stepClock(state), style = numberStyle(34), maxLines = 1)
+            Text(
+                if (state.paused) "Szünetel" else step?.title ?: state.workout.title, Modifier.weight(1f).padding(end = 6.dp),
+                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Text(stepClock(state), style = numberStyle(24), maxLines = 1)
         }
+        Text("${state.gear ?: "–"}. fokozat", style = numberStyle(30), color = sportColor("indoor"), maxLines = 1)
         Row {
             val (hint, color) = when (state.drift) {
                 Drift.HR_HIGH, Drift.TOO_FAST -> " ↓" to MaterialTheme.colorScheme.error

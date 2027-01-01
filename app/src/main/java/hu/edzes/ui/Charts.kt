@@ -115,7 +115,7 @@ fun ElevationProfile(tour: Tour, fromM: Double, toM: Double, atM: Double) {
     val points = remember(tour, fromM, toM) { listOf(tour.at(fromM)) + tour.points.filter { it.m > fromM && it.m < toM } + tour.at(toM) }
     val length = toM - fromM
     val step = DECIMAL_STEPS.first { length / 1000 / it <= 5 }
-    val labels = generateSequence(ceil(fromM / 1000 / step - 1e-9) * step) { it + step }.takeWhile { it * 1000 <= toM + 1 }
+    val labels = generateSequence(ceil((fromM / 1000 / step - 1e-9).coerceAtLeast(0.0)) * step) { it + step }.takeWhile { it * 1000 <= toM + 1 }
         .map { ((it * 1000 - fromM) / length).toFloat() to "${kmText(it * 1000).removeSuffix(",0")} km" }.toList()
     val color = sportColor("indoor")
     val line = MaterialTheme.colorScheme.onSurface
