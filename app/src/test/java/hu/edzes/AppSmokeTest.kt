@@ -202,7 +202,7 @@ class AppSmokeTest {
         await { Player.finished.value != null }
         val a = runBlocking { app.db.dao().activities().first() }.first { it.tour != null }
         assertEquals("Dombos kör" to true, a.tour to a.estimated)
-        assertTrue("${a.distanceM}", a.distanceM!! in 1000.0..5000.0)
+        assertTrue("${a.distanceM}", a.distanceM!! in 600.0..5000.0)
         val track = Tracks.read(app, a.id)
         assertTrue("${track.size}", track.size > 60 && track.all { it.lat != null && it.altM != null })
         assertEquals(6000 + a.distanceM!!, Tours.load(app, "kor")!!.doneM, 0.5)

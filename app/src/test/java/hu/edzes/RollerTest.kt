@@ -72,6 +72,7 @@ class RollerTest {
         assertTrue("$flat", flat in 24.0..30.0)
         val climb = rideSpeed(estimatedWatts(140, 200, 3), 6.0) * 3.6
         assertTrue("$climb", climb in 7.0..11.0)
+        assertEquals(6.1, rideSpeed(70.0, 12.0) * 3.6, 0.1)
         assertTrue(rideSpeed(40.0, -12.0) * 3.6 in 40.0..58.0)
         assertTrue(rideSpeed(estimatedWatts(null, 200, 5), 0.0) > rideSpeed(estimatedWatts(null, 200, 2), 0.0))
     }

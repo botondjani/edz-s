@@ -115,4 +115,4 @@ fun parseGpx(input: InputStream): Pair<String?, List<TrackPoint>> {
 
 fun Tour.progress() = "${kmText(doneM)} / ${kmText(lengthM)} km" + if (finished > 0) " · $finished× teljesítve" else ""
 fun kmText(m: Double) = "%.1f".format(m / 1000).replace('.', ',')
-fun Climb.describe() = "${grade.roundToInt()} százalék, " + (toM - fromM).let { if (it >= 1000) "${kmText(it)} kilométer" else "${(it / 50).roundToInt() * 50} méter" }
+fun Climb.describe() = "${grade.roundToInt()} százalék, " + ((toM - fromM) / 50).roundToInt().let { if (it >= 20) "${kmText(it * 50.0)} kilométer" else "${it * 50} méter" }

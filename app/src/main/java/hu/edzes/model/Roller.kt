@@ -32,7 +32,7 @@ fun estimatedWatts(hr: Int?, maxHr: Int, gear: Int): Double =
 fun rideSpeed(watts: Double, grade: Double): Double {
     val slope = atan(grade / 100)
     val force = MASS_KG * 9.81 * (0.005 * cos(slope) + sin(slope))
-    var lo = 0.0
+    var lo = 1.7                      // 6 km/h alatt a bringa eldőlne, emelkedőn is ennyi a legkevesebb
     var hi = 16.0                     // 58 km/h fölé lejtőn sem megyünk
     repeat(30) { val v = (lo + hi) / 2; if (v * (force + 0.21 * v * v) < watts) lo = v else hi = v }
     return lo
