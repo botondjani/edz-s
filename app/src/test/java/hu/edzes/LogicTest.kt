@@ -606,7 +606,7 @@ class LogicTest {
         val list = listOf(act("2026-10-20"), act("2026-11-20"), act("2026-11-30"), act("2026-12-14"), act("2026-12-22", km = 8.04), act("2026-12-23", "hc", 12.0))
         assertEquals(
             listOf("Decemberben eddig 3 edzésed volt, összesen 2 óra 30 perc", "Ez 2 edzéssel több, mint novemberben ugyaneddig a napig.",
-                "2 hete egyetlen hetet sem hagytál ki.", "Leghosszabb futásod itt: 8,0 km (2026-12-22)."),
+                "2 hete egyetlen hetet sem hagytál ki."),
             hu.edzes.model.diaryStory(list, today),
         )
         assertEquals(listOf("Decemberben még nem edzettél"), hu.edzes.model.diaryStory(emptyList(), today))

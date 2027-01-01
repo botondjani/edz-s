@@ -8,7 +8,7 @@ fun greeting(hour: Int, name: String): String =
 
 private val IN_MONTH = listOf("Januárban", "Februárban", "Márciusban", "Áprilisban", "Májusban", "Júniusban", "Júliusban", "Augusztusban", "Szeptemberben", "Októberben", "Novemberben", "Decemberben")
 
-/** A napló nyitó mondatai: a hónapod eddig, az előző hónaphoz képest, a sorozatod és a leghosszabb futásod. */
+/** A napló nyitó mondatai: a hónapod eddig, az előző hónaphoz képest és a sorozatod. */
 fun diaryStory(activities: List<Activity>, today: LocalDate): List<String> {
     fun day(a: Activity) = dayOfMs(a.startMs)
     val first = today.withDayOfMonth(1)
@@ -34,9 +34,5 @@ fun diaryStory(activities: List<Activity>, today: LocalDate): List<String> {
     val start = today.monday().let { if (it in weeks) it else it.minusWeeks(1) }
     val streak = generateSequence(start) { it.minusWeeks(1) }.takeWhile { it in weeks }.count()
     if (streak >= 2) out += "$streak hete egyetlen hetet sem hagytál ki."
-    // Az óra GPS nélkül csak becsli a távot, ezért az nem számít rekordnak.
-    activities.filter { it.sport == "run" && it.source != "hc" && it.distanceM != null }.maxByOrNull { it.distanceM!! }?.let {
-        out += "Leghosszabb futásod itt: ${"%.1f".format(it.distanceM!! / 1000).replace('.', ',')} km (${day(it)})."
-    }
     return out
 }
