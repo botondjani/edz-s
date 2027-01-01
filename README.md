@@ -4,9 +4,15 @@ Személyes, offline-first Android edzésapp. Nincs saját szerver: minden adat a
 
 - **Edzésterv**: az Életem táblázatból érkezik, amit Claude ír és te hagysz jóvá; az eredmény oda megy vissza.
   Formátum: [`docs/edzesterv.md`](docs/edzesterv.md).
-- **Négy fül**: a *Ma* a mai edzést, a mai alvást és életjeleket, a versenyt, a hetet, a következő és a legutóbbi edzést mutatja; az *Edzések*
+- **Négy fül**: a *Ma* a mai edzést, a következőt, a hetet (koppintásra napról napra), a mai alvást és a versenyt mutatja; az *Edzések*
   egymás alatt az indítást, a lapozható heti tervet és a korábbi edzéseket; a *Statisztika* a trendeket; az *Egészség* az alvást és
   az életjeleket. Az utóbbi kettőn elöl a lényeg áll szövegben és nagy számokkal, a diagramok és a magyarázat koppintásra nyílnak.
+- **Változtatnék**: a terv bármelyik edzése két koppintással lehet másik sport, más hossz vagy más nap, vagy kihagyható; a hét hátralévő része
+  egyben is átrakható. Az app előre megmutatja, mi lesz belőle, szól két egymás utáni futónapnál, kerüli a megszokott focinapot, és csak jóváhagyás után ír.
+  Aznap visszavonható. A táblázatba a módosítás nem megy vissza, csak az elvégzett edzés.
+- **Megjelenés**: világos, sötét vagy a telefon szerint (Beállítások teteje). A widgetek mindig a telefon témáját követik.
+- **Személyes fájl**: JSON, amit a Beállítások → Mentés és visszaállítás oldalon lehet betölteni (`edzesProfil`, `name`, `maxHr`, `roller`, `race`, `todos`, `bests`).
+  Csak a telefonon tárolódik; a kódban és az APK-ban nincs személyes adat.
 - **Edzés indítása** (Edzések fül): a futás, a bringa és az úszás egy koppintás, a többi a „Más edzés” alatt nyílik le. Indítás után öt
   másodperc visszaszámlálás van (átugorható). Futás / Kerékpár élő idővel, távval, tempóval és pulzussal, GPS-szel rögzítve; Úszás idővel, a táv a végén írható be;
   bármelyik sport utólag is beírható;
@@ -15,7 +21,7 @@ Személyes, offline-first Android edzésapp. Nincs saját szerver: minden adat a
   szerint + pihenő, levezetés), sablonként menthető. Magyar hangbemondás, zárolt képernyő mellett is; kilométerenként
   a km ideje, átlagtempó és pulzus (képernyőn is), intervallnál részidők; kérésre 2,5 percenként pulzusbemondás.
   Köredzés: a tervezett edzés „▶ Körökben” gombjával a gyakorlatok körönként váltakoznak.
-- **Görgő** (mechanikus, hat fokozat, mérés nélkül): könnyű tekerés időre vagy távra, 4×4 intervall vagy csak indítás. Az app
+- **Görgő** (a Beállításokban kapcsolható be: „Van görgőm”; mechanikus, hat fokozat, mérés nélkül): könnyű tekerés időre vagy távra, 4×4 intervall vagy csak indítás. Az app
   a célzónához és a terephez fokozatot ajánl, a pulzus eltérésekor arrébb lép, és az edzés utáni értékelésből tanul. A táv és
   a sebesség becslés a pulzusból (anélkül a fokozatból). Virtuális túra: GPX-fájlból vagy egy korábbi edzés útvonalából,
   térképpel és magassági metszettel. Négy kész útvonal van benne (Tihany, Velencei-tó, János-hegy, Alpe d'Huez; útvonal: brouter.de,

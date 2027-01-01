@@ -300,7 +300,7 @@ private fun HeroCard(p: Planned, onStart: (Workout, Long?) -> Unit) {
 
 /** Egy hét egy pillantásra, lapozható (ha van onOffset): naponként a sport ikonja (teli = kész), alatta az összesítő. */
 @Composable
-fun WeekPanel(planned: List<Planned>, activities: List<Activity>, today: LocalDate, offset: Int, onOffset: ((Int) -> Unit)? = null, onOpen: (() -> Unit)? = null) {
+fun WeekPanel(planned: List<Planned>, activities: List<Activity>, today: LocalDate, offset: Int, onOpen: (() -> Unit)? = null, onOffset: ((Int) -> Unit)? = null) {
     val monday = today.plusWeeks(offset.toLong()).monday()
     val week = weekSummary(planned, activities, monday)
     Panel(if (onOpen != null) Modifier.opens(onOpen) else Modifier) {

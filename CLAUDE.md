@@ -31,7 +31,13 @@ Személyes Android edzőapp (Kotlin, Compose, Room, Health Connect, `hu.edzes`).
 - Színek: a gombok sötétkékek, mert az élénk színek a sportoké (narancs = futás). Hátralévő mai edzés és gyorsindítás teli sportszínnel, a verseny
   sötétkék, az éjszaka lila-kék kártya. A `Theme.kt` és a két `colors.xml` színeit együtt kell változtatni; teli színen a szöveg legalább 4,5:1.
 - Minden oldal és kártya margója 16 dp, a szöveges gomb `LinkButton` (a szöveggel egy vonalban), az egymás alatti számok egyforma oszlopokban.
-- A Beállítások főoldala csak állapotot mutat, minden más a sorok mögött van.
+- A Beállítások főoldala csak állapotot mutat, minden más a sorok mögött van. Kivétel a tetején a világos/sötét választó: azt látni akarja.
+- Magyarázó szöveg nem áll kint az oldalakon: kis ⓘ gomb mögé megy (`CardTitle(info = …)`, `Info`).
+- A vissza gomb előbb a Ma fülre visz, csak onnan lép ki. A Ma fülön nincs legutóbbi edzés.
+- Görgőt csak bekapcsolt „Van görgőm” mellett ajánl az app.
+- Minden oldal görgetése `pageScroll`, hogy a tetején és az alján ugyanúgy, ellenállással rugózzon.
+- Minden widget egy sor magas (4×1, a visszaszámláló 2×1).
+- Személyes adat csak a telefonra betöltött fájlból vagy a táblázatból jön (`Profiles`).
 - A terv csak jóváhagyás után változik. Könnyebb napot csak két mai jelnél javasol az app.
 - Hangbemondás csak váltásnál és eltérésnél, közben a zene halkul.
 - Diagram mindig beosztással. Az edzés fő adatai mindig felül, rögzítve látszanak.
@@ -42,7 +48,7 @@ Személyes Android edzőapp (Kotlin, Compose, Room, Health Connect, `hu.edzes`).
 
 ## Telefonon még nem igazolt
 Kis ablak videó fölött, a videó halkulása bemondáskor, a Strava elfogadja-e a virtuális tekerést, a becsült görgős táv,
-térkép, Strava-feltöltés, automatikus szünet valódi futáson, alvás a táblázatban, verseny a táblázatból, a három új widget és a „Kitétel” gomb.
+térkép, Strava-feltöltés, automatikus szünet valódi futáson, alvás a táblázatban, verseny a táblázatból, a widgetek kompakt alakja, a rugózás érzete és a „Kitétel” gomb.
 
 ## Ötletek, még nincs döntés
 1. Kerékszenzor a görgő távjához.
