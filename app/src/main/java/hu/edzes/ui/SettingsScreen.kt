@@ -94,6 +94,7 @@ fun SettingsScreen() {
             )
             PrefSwitch("voice", true, "Hangbemondás (magyar szövegfelolvasó)")
             PrefSwitch("live_hr", true, "Élő pulzus Bluetooth-on")
+            PrefSwitch("auto_pause", true, "Automatikus szünet, ha megállsz (futás, bringa, séta)")
             PrefSwitch("say_splits", false, "Kilométerenkénti részidő bemondása")
             PrefSwitch("hr_every", false, "Pulzus bemondása 2,5 percenként")
             PrefSwitch("drink", false, "Ivás-emlékeztető 15 percenként")

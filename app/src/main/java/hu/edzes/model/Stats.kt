@@ -210,13 +210,13 @@ fun trainingReport(
     val sb = StringBuilder("# Edzésnapló — utolsó $weeks hét ($from – $today)\n\n")
     sb.append("Max pulzus: ${maxHr ?: "nincs megadva"}. Zónák alsó határa: ${maxHr?.let { m -> (1..5).joinToString(", ") { "Z$it ${zoneFrom(it, m)}" } } ?: "–"}.\n")
     sb.append("Terhelés = zónákban töltött percek zónaszámmal súlyozva, erősítésnél perc × nehézség.\n\n## Heti összesítő\n\n")
-    sb.append("| Hét kezdete | Edzés | Idő | Futás | Kerékpár | Terhelés | Terv teljesítve |\n|---|---|---|---|---|---|---|\n")
+    sb.append("| Hét kezdete | Edzés | Idő | Futás | Kerékpár | Úszás | Terhelés | Terv teljesítve |\n|---|---|---|---|---|---|---|---|\n")
     for (w in 0 until weeks) {
         val start = from.plusWeeks(w.toLong())
         val week = acts.filter { dayOfMs(it.startMs).monday() == start }
         val plans = planned.filter { LocalDate.ofEpochDay(it.date).monday() == start }
         fun dist(sport: String) = km(week.filter { it.sport == sport }.sumOf { it.distanceM ?: 0.0 })
-        sb.append("| $start | ${week.size} | ${clock(week.sumOf { it.durationS })} | ${dist("run")} | ${dist("bike")} | ")
+        sb.append("| $start | ${week.size} | ${clock(week.sumOf { it.durationS })} | ${dist("run")} | ${dist("bike")} | ${dist("swim")} | ")
         sb.append("${week.sumOf { trainingLoad(it, maxHr, feedback[it.id]?.difficulty) }.toInt()} | ${plans.count { it.status == "DONE" }}/${plans.size} |\n")
     }
     sb.append("\n## Edzések\n")
@@ -273,11 +273,12 @@ fun weekSummary(planned: List<Planned>, activities: List<Activity>, today: Local
         if (done != null) DayMark(done, true) else DayMark(open?.sport, false)
     }
     val minutes = acts.sumOf { it.durationS } / 60
-    val run = acts.filter { it.sport == "run" }.sumOf { it.distanceM ?: 0.0 }
     val time = if (minutes >= 60) "${minutes / 60} ó ${minutes % 60} p" else "$minutes p"
     return WeekSummary(
         days,
         if (plans.isEmpty()) "${acts.size} edzés" else "${plans.count { it.status == "DONE" }}/${plans.size} kész",
-        if (acts.isEmpty()) "Ezen a héten még nem edzettél" else listOfNotNull(time, "futás ${km(run)}".takeIf { run > 0 }).joinToString(" · "),
+        if (acts.isEmpty()) "Ezen a héten még nem edzettél" else (listOf(time) + listOf("swim" to "úszás", "bike" to "bringa", "run" to "futás").mapNotNull { (sport, name) ->
+            acts.filter { it.sport == sport }.sumOf { it.distanceM ?: 0.0 }.takeIf { it > 0 }?.let { "$name ${km(it)}" }
+        }).joinToString(" · "),
     )
 }

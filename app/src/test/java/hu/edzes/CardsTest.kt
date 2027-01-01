@@ -19,6 +19,12 @@ import com.github.takahirom.roborazzi.captureScreenRoboImage
 import hu.edzes.data.Activity
 import hu.edzes.data.DONE
 import hu.edzes.data.Planned
+import hu.edzes.data.SetLog
+import hu.edzes.ui.FeedbackScreen
+import hu.edzes.ui.PlayerScreen
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import hu.edzes.model.Block
 import hu.edzes.model.Health
 import hu.edzes.model.HealthState
@@ -108,6 +114,39 @@ class CardsTest {
         rule.onNodeWithText("Igen, kiváltja").performScrollTo().performClick()
         await { plan(id).status == DONE }
         assertEquals(game, plan(id).activityId)
+    }
+
+    /** Egy képernyő magában, kitalált állapottal. */
+    private fun show(content: @androidx.compose.runtime.Composable () -> Unit) {
+        rule.activity.runOnUiThread { rule.activity.setContent { EdzesTheme(content) } }
+        shadowOf(Looper.getMainLooper()).idle()
+        rule.waitForIdle()
+    }
+
+    @Test fun `nagy szamok pulzussal`() {
+        show { PlayerScreen(PlayerState(Workout("Könnyű futás", "run", target = "40 perc · Z2"), 0, 1, Step("Könnyű futás", "Z2", durationS = 2400), null, 1_210_000, 1_210_000, 3450.0, false, true, 3450.0, 351, 142, 1190, 2, 2, splits = listOf(355, 349, 351))) }
+        captureScreenRoboImage("build/outputs/roborazzi/futas-teljes-nezet.png")
+        repeat(2) { rule.onRoot().performTouchInput { swipeLeft() }; rule.waitForIdle() }
+        rule.onNodeWithText("Z2").assertExists()
+        captureScreenRoboImage("build/outputs/roborazzi/futas-nagy-pulzus.png")
+    }
+
+    @Test fun `erosites javaslat es uj rekord`() {
+        fun day(ago: Long) = today.minusDays(ago).atTime(0, 1).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        fun log(id: Long, vararg reps: Int) = reps.map { SetLog(activityId = id, exercise = "Evezés", reps = it, weightKg = 15.0) }
+        val new = runBlocking {
+            val old = dao.insert(Activity(source = "app", sport = "strength", title = "Erő", startMs = day(4), durationS = 1800))
+            dao.insertSetLogs(log(old, 8, 8, 8))
+            dao.insert(Activity(source = "app", sport = "strength", title = "Erő", startMs = day(0), durationS = 1800)).also { dao.insertSetLogs(log(it, 9, 9, 8)) }
+        }
+        show { PlayerScreen(PlayerState(Workout("Erő", "strength"), 2, 6, Step("Evezés", "2/3. sorozat · 8 ism. × 15 kg", exercise = "Evezés", reps = "8", weightKg = 15.0), Step("Pihenő", rest = true, durationS = 90), 0, 300_000, 0.0, false, false, 0.0)) }
+        shown("Legutóbb: 9, 9, 8 ism. × 15 kg")
+        shown("Ma próbáld: 9 ismétlés")
+        captureScreenRoboImage("build/outputs/roborazzi/erosites-javaslat.png")
+        show { FeedbackScreen(new) {} }
+        shown("Új rekord")
+        shown("15 kg × 9")
+        captureScreenRoboImage("build/outputs/roborazzi/uj-rekord.png")
     }
 
     @Test fun `kis ablak valodi meretben`() {

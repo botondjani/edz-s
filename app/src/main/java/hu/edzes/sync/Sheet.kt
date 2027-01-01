@@ -8,11 +8,15 @@ import hu.edzes.data.Feedback
 import hu.edzes.data.PLANNED
 import hu.edzes.data.Planned
 import hu.edzes.maxHr
+import hu.edzes.model.Health
+import hu.edzes.model.SleepStage
+import hu.edzes.model.Vital
 import hu.edzes.model.WorkoutParser
 import hu.edzes.model.dayOfMs
 import hu.edzes.model.sportName
 import hu.edzes.model.zoneSeconds
 import hu.edzes.prefs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -30,7 +34,10 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 
 /**
  * Kapcsolat az Életem táblázattal egy Apps Script webappon át: onnan jön a jóváhagyott edzésterv,
@@ -62,12 +69,14 @@ object Sheet {
         val planned = dao.allPlanned()
         val results = dao.activitiesSince(since).filter { !it.hidden }
             .map { a -> result(a, feedback[a.id], planned.firstOrNull { it.activityId == a.id }?.extId, ctx.maxHr) }
+        val health = sleep(ctx)
         // Mindig az utolsó két hetet küldjük; a script azonosító alapján frissít, így ismételt küldésből sem lesz dupla sor.
         val body = buildJsonObject {
             put("kulcs", config.kulcs)
             put("app", "edzes")
             put("tol", today.minusDays(DAYS).toString())
             put("eredmenyek", JsonArray(results))
+            if (health != null) put("alvas", JsonArray(nights(health, today.minusDays(DAYS))))
         }
         val answer = post(config.url, body.toString())
         val (rows, errors) = parsePlan(answer)
@@ -82,6 +91,32 @@ object Sheet {
         return "Életem: ${rows.size} tervezett edzés" + if (errors.isEmpty()) "" else ". FIGYELEM, hibás sor: ${errors.joinToString("; ")}"
     }
 
+    /** Alvás a Health Connectből; ha nem olvasható, a többi attól még elmegy. */
+    private suspend fun sleep(ctx: Context): Health? = try {
+        var health: Health? = null
+        if (Hc.available(ctx)) withContext(Dispatchers.Main) { Hc(ctx).health { health = it.health } }
+        health
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+
+    /** Naponként egy sor, a nap (az ébredés napja) az azonosító. */
+    fun nights(h: Health, from: LocalDate): List<JsonObject> = h.nights.filter { it.day >= from }.map { n ->
+        buildJsonObject {
+            fun clock(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalTime().truncatedTo(ChronoUnit.MINUTES).toString()
+            fun vital(key: String, v: Vital) { h.vitals[v]?.firstOrNull { it.day == n.day }?.let { put(key, Math.round(it.value)) } }
+            put("datum", n.day.toString())
+            put("elalvas", clock(n.startMs))
+            put("ebredes", clock(n.endMs))
+            put("ora", Math.round(n.asleepS / 36.0) / 100.0)
+            n.score?.let { put("pont", it); put("mely", n.seconds(SleepStage.DEEP) / 60); put("rem", n.seconds(SleepStage.REM) / 60) }
+            vital("nyugalmi", Vital.RESTING_HR)
+            vital("hrv", Vital.HRV)
+        }
+    }
+
     fun result(a: Activity, f: Feedback?, extId: String?, maxHr: Int): JsonObject = buildJsonObject {
         put("azonosito", a.startMs.toString())
         put("terv", extId.orEmpty())
@@ -89,7 +124,7 @@ object Sheet {
         put("sport", sportName(a.sport))
         put("cim", a.title)
         put("perc", Math.round(a.durationS / 6.0) / 10.0)
-        a.distanceM?.let { put("km", Math.round(it / 10) / 100.0) }
+        a.distanceM?.takeIf { it > 0 }?.let { put("km", Math.round(it / 10) / 100.0) }
         a.avgHr?.let { put("pulzus", it) }
         zoneSeconds(a.hrHist, maxHr)?.let { z -> put("zonak", (1..5).joinToString(" ") { "Z$it:${z[it] / 60}" }) }
         f?.let { put("nehezseg", it.difficulty); it.note?.let { n -> put("megjegyzes", n) } }

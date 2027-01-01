@@ -30,6 +30,9 @@ import hu.edzes.player.Player
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import android.location.Location
 import android.location.LocationManager
 import hu.edzes.data.Templates
@@ -118,9 +121,9 @@ class AppSmokeTest {
         val lm = app.getSystemService(LocationManager::class.java)
         shadowOf(lm).setProviderEnabled(LocationManager.GPS_PROVIDER, true)
         var north = 0
-        fun move(seconds: Int) = repeat(seconds) {   // másodpercenként ~11 m észak felé
+        fun move(seconds: Int, step: Int = 1) = repeat(seconds) {   // másodpercenként ~11 m észak felé
             shadowOf(lm).simulateLocation(Location(LocationManager.GPS_PROVIDER).apply {
-                latitude = 47.5 + 0.0001 * north++; longitude = 19.0; accuracy = 5f; time = System.currentTimeMillis()
+                latitude = 47.5 + 0.0001 * north; north += step; longitude = 19.0; accuracy = 5f; time = System.currentTimeMillis()
                 elapsedRealtimeNanos = android.os.SystemClock.elapsedRealtimeNanos()
             })
             idle(1)
@@ -152,6 +155,23 @@ class AppSmokeTest {
         val saved = Sessions.load(app)!!
         assertTrue("${saved.totalDistM} m, ${Sessions.points(app).size} pont", saved.totalDistM > 1400 && Sessions.points(app).size > 130)
         assertEquals(3, saved.index)
+        // Álláskor magától megáll az óra, induláskor magától folytatódik.
+        move(8, step = 0)
+        assertTrue(Player.state.value!!.run { paused && autoPaused })
+        val stopped = Player.state.value!!.totalMs
+        rule.onNodeWithText("Megálltál, az óra is áll").assertIsDisplayed()
+        shot("futas-automatikus-szunet")
+        move(3, step = 0)
+        assertEquals(stopped, Player.state.value!!.totalMs)
+        move(3)
+        assertTrue(Player.state.value!!.run { !paused && !autoPaused })
+        // Oldalra húzva nagy számok.
+        rule.onRoot().performTouchInput { swipeLeft() }
+        rule.onNodeWithText("perc/km").assertIsDisplayed()
+        shot("futas-nagy-tempo")
+        repeat(2) { rule.onRoot().performTouchInput { swipeLeft() }; rule.waitForIdle() }
+        rule.onNodeWithText("1. km").assertIsDisplayed()
+        shot("futas-nagy-reszidok")
         rule.onNodeWithText("Befejezés").performClick()
         rule.onNodeWithText("Mentés").performClick()
         service.destroy()
@@ -169,9 +189,9 @@ class AppSmokeTest {
         val run = runBlocking { dao.activities().first() }.first()
         assertEquals("run", run.sport)
         assertEquals("6 × 400 m / 90 mp", run.title)
-        assertTrue("táv: ${run.distanceM}", run.distanceM!! in 1600.0..1750.0)   // ~151 mp × 11,1 m
+        assertTrue("táv: ${run.distanceM}", run.distanceM!! in 1600.0..1790.0)   // ~154 mp × 11,1 m
         val laps = runBlocking { describe(dao.setLogs(run.id)) }
-        assertTrue(laps, Regex("Gyors: 4\\d\\d m 0:3\\d\nKilométer: 1 km 1:\\d\\d, 6\\d\\d m 1:\\d\\d").matches(laps))
+        assertTrue(laps, Regex("Gyors: 4\\d\\d m 0:3\\d\nKilométer: 1 km 1:\\d\\d, [67]\\d\\d m 1:\\d\\d").matches(laps))
         assertTrue(Tracks.read(app, run.id).size > 140)
         // Minden szakasznak van kezdete és vége a Strava-körökhöz.
         assertTrue(runBlocking { dao.setLogs(run.id) }.all { it.startMs!! < it.endMs!! })
@@ -493,6 +513,10 @@ class AppSmokeTest {
         rule.onNodeWithText("Sportonként").performScrollTo()
         rule.onNodeWithText("Ez a hónap").performScrollTo()
         shot("statisztika-sportok")
+        rule.onNodeWithText("Saját rekordok").performScrollTo().performClick()
+        rule.onNodeWithText("Leghosszabb úszás").assertExists()
+        shot("statisztika-rekordok")
+        rule.onNodeWithContentDescription("Vissza").performClick()
         rule.onNodeWithText("Megosztás Claude-dal").performScrollTo()
         shot("statisztika-lent")
         rule.onNodeWithText("Könnyű és intenzív idő").performScrollTo().performClick()

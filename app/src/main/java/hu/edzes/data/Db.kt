@@ -123,7 +123,6 @@ interface EdzesDao {
     suspend fun deleteActivity(id: Long) { unlinkActivity(id); deleteSetLogs(id); deleteFeedback(id); deleteActivityRow(id) }
 
     @Query("SELECT * FROM SetLog WHERE activityId = :activityId ORDER BY id") suspend fun setLogs(activityId: Long): List<SetLog>
-    @Query("SELECT * FROM SetLog WHERE exercise = :exercise AND reps IS NOT NULL ORDER BY id DESC LIMIT 1") suspend fun lastSet(exercise: String): SetLog?
     @Query("SELECT SetLog.* FROM SetLog JOIN Activity ON Activity.id = activityId WHERE exercise = :exercise AND reps IS NOT NULL AND Activity.startMs < :beforeMs ORDER BY Activity.startMs DESC, SetLog.id")
     suspend fun setsBefore(exercise: String, beforeMs: Long): List<SetLog>
     @Query("SELECT DISTINCT exercise FROM SetLog WHERE reps IS NOT NULL ORDER BY exercise") suspend fun exercises(): List<String>

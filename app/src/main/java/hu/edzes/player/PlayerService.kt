@@ -104,6 +104,7 @@ data class PlayerState(
     val speedKmh: Double? = null,    // görgőn a becsült sebesség
     val tour: Tour? = null,          // görgőn a virtuális túra…
     val tourM: Double = 0.0,         // …és hol tartunk rajta
+    val autoPaused: Boolean = false, // magától állt meg, mert megálltál
     val startsInS: Int? = null,      // indulás előtti visszaszámlálás; null = már megy az edzés
 )
 
@@ -128,7 +129,7 @@ object Player {
     fun startNow() = service?.startNow()
     fun next() = service?.apply { handle(engine.next()) }
     fun prev() = service?.apply { handle(engine.prev()) }
-    fun togglePause() = service?.apply { engine.paused = !engine.paused; publish() }
+    fun togglePause() = service?.togglePause()
     fun append(steps: List<Step>) = service?.apply { handle(engine.append(steps)) }
 
     /** Ajánlott fokozat könnyebbre (-1) vagy nehezebbre (+1). */
@@ -162,6 +163,9 @@ class PlayerService : Service() {
     private var tone: ToneGenerator? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var lastFix: Location? = null
+    private var lastRaw: Location? = null   // az előző mérés a sebességhez, akkor is, ha alig mozdultunk
+    private var autoPause: AutoPause? = null
+    private var autoPaused = false
     private var gps = false
     private var totalDistM = 0.0
     private val track = mutableListOf<TrackPoint>()
@@ -335,9 +339,33 @@ class PlayerService : Service() {
         }
     }
 
+    fun togglePause() {
+        engine.paused = !engine.paused
+        autoPaused = false
+        autoPause?.reset()
+        publish()
+    }
+
+    /** Pihenő közben állni szabad: olyankor az óra megy tovább. */
+    private fun checkAutoPause(fix: Location) {
+        val before = lastRaw
+        lastRaw = fix
+        val timeMs = fix.elapsedRealtimeNanos / 1_000_000
+        val dtMs = timeMs - (before ?: return).elapsedRealtimeNanos / 1_000_000
+        if (dtMs <= 0 || !autoPaused && engine.current?.rest == true) return
+        val speed = if (fix.hasSpeed()) fix.speed.toDouble() else before.distanceTo(fix) * 1000.0 / dtMs
+        val pause = autoPause?.check(timeMs, speed, autoPaused) ?: return
+        engine.paused = pause
+        autoPaused = pause
+        say(if (pause) "Szünet" else "Folytatás")
+        publish()
+    }
+
     private val locationListener = LocationListener { fix ->
-        if (engine.paused || waitMs > 0) { lastFix = null; return@LocationListener }
+        if (waitMs > 0 || engine.paused && !autoPaused) { lastFix = null; lastRaw = null; return@LocationListener }
         if (fix.accuracy > 20) return@LocationListener
+        checkAutoPause(fix)
+        if (engine.paused) return@LocationListener
         val prev = lastFix
         val d = prev?.distanceTo(fix) ?: 0f
         if (prev != null && d < 5) return@LocationListener
@@ -406,6 +434,7 @@ class PlayerService : Service() {
             savedHr = hrSamples.size
         }
         hrEvery = prefs.getBoolean("hr_every", false)
+        if (AutoPause.supports(w.sport) && prefs.getBoolean("auto_pause", true)) autoPause = AutoPause(w.sport)
         // Medencében a Bluetooth nem ér el az óráig; az úszás pulzusa a Health Connectből jön.
         val liveHr = prefs.getBoolean("live_hr", true) && w.sport != "swim"
         val wantsGps = !isIndoor(w.sport) && (isCardio(w.sport) || engine.steps.any { it.distanceM != null }) &&
@@ -468,7 +497,8 @@ class PlayerService : Service() {
             is Engine.Event.Started -> { stepStartMs = System.currentTimeMillis(); signal(long = true); announce(e.step) }
             is Engine.Event.Done -> when {
                 // Kardió részidő: a szakasz tényleges ideje és (GPS-szel) távja.
-                isCardio(workout.sport) -> if (!e.step.rest && e.ms >= 5000)
+                // A csak céllal megadott edzés egyetlen szakasza maga az egész edzés: ott a kilométerek a részidők.
+                isCardio(workout.sport) -> if (!e.step.rest && e.ms >= 5000 && workout.blocks.isNotEmpty())
                     log += SetLog(activityId = 0, exercise = e.step.title, durationS = (e.ms / 1000).toInt(), distanceM = if (roller) e.distM else if (isIndoor(workout.sport)) e.step.distanceM?.toDouble() else e.distM.takeIf { gps },
                         startMs = stepStartMs, endMs = System.currentTimeMillis())
                 // Időre végzett gyakorlat (pl. plank) naplózása, ha végigment.
@@ -487,7 +517,7 @@ class PlayerService : Service() {
             engine.stepMs, engine.totalMs, engine.stepDistM, engine.paused, gps,
             totalDistM, pace(), heartRate, engine.remainingMs()?.let { (it + 999) / 1000 },
             zoneNow(), targetZone(target()), targetPace(target()), driftNow(), hrStatus, splits.times.toList(), splits.splitM,
-            gear(), speedMs?.takeIf { roller }?.let { it * 3.6 }, tour, tourM(), secondsToStart(),
+            gear(), speedMs?.takeIf { roller }?.let { it * 3.6 }, tour, tourM(), autoPaused, secondsToStart(),
         )
         if (shownStep != engine.index) {
             shownStep = engine.index

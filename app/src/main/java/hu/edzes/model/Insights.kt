@@ -126,3 +126,29 @@ fun recovery(load: List<Double>, health: Health?, today: LocalDate): Recovery {
         },
     )
 }
+
+/**
+ * Erősítésnél a mai cél a legutóbbi alkalomból: előbb minden sorozat érje utol a legjobbat, aztán eggyel több ismétlés, a felső határnál
+ * nehezítés. A felső határ a terv sávjának vége, egy számnál +3, „max” esetén 15. Csak javaslat; null, ha nincs mihez mérni.
+ * set: hányadik sorozat jön (0-tól); hard: a legutóbbi edzés nagyon nehéz volt.
+ */
+fun nextSet(last: List<SetLog>, set: Int, planReps: String?, planKg: Double?, hard: Boolean): String? {
+    val sets = last.filter { (it.reps ?: 0) > 0 }
+    if (sets.isEmpty()) return null
+    val kg = sets.maxOf { it.weightKg ?: 0.0 }
+    if (planKg != null && planKg != kg) return null   // más súllyal a régi ismétlésszám nem mérce
+    val reps = sets.map { it.reps!! }
+    val previous = reps.getOrElse(set) { reps.last() }
+    val plan = Regex("\\d+").findAll(planReps.orEmpty()).map { it.value.toInt() }.toList()
+    val top = when (plan.size) { 0 -> 15; 1 -> plan[0] + 3; else -> plan.last() }
+    return when {
+        hard -> "Ma elég ugyanennyi: $previous ismétlés"
+        reps.min() >= top -> "Ma nehezíthetsz: " + if (kg > 0) "nagyobb súly vagy lassabb leengedés" else "nehezebb változat vagy lassabb leengedés"
+        previous < top && (reps.min() == reps.max() || previous < reps.max()) -> "Ma próbáld: ${previous + 1} ismétlés"
+        else -> "Ma próbáld: $previous ismétlés"
+    }
+}
+
+/** Hányadik sorozat (0-tól) a lépés felirata szerint; köredzésnél a kör száma. */
+fun setIndex(info: String): Int =
+    (Regex("(\\d+)/\\d+\\. sorozat").find(info) ?: Regex("(\\d+)/\\d+\\. kör").find(info))?.groupValues?.get(1)?.toInt()?.minus(1) ?: 0

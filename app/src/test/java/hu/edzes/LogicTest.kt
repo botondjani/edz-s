@@ -435,8 +435,8 @@ class LogicTest {
         val r = trainingReport(acts, logs, planned, 200, day, 4, mapOf(1L to Feedback(1, 4, "meleg volt")))
         for (expected in listOf(
             "# Edzésnapló — utolsó 4 hét (2026-10-19 – 2026-11-11)",
-            "| 2026-11-09 | 1 | 50:00 | 10,00 km | 0,00 km | 140 | 1/3 |",
-            "| 2026-11-02 | 1 | 1:00:00 | 0,00 km | 0,00 km | 120 | 0/0 |",
+            "| 2026-11-09 | 1 | 50:00 | 10,00 km | 0,00 km | 0,00 km | 140 | 1/3 |",
+            "| 2026-11-02 | 1 | 1:00:00 | 0,00 km | 0,00 km | 0,00 km | 120 | 0/0 |",
             "### 2026-11-11 — Futás: Intervall\n- idő 50:00, táv 10,00 km, tempó 5:00/km, átlagpulzus 150\n- zónaidők: Z2 30:00, Z4 20:00\n- nehézség 4/5: meleg volt\n- Gyors: 400 m 1:32",
             "- Fekvenyomás: 8×60 kg",
             "- 2026-11-13 — Futás: Hosszú futás (90 perc · Z2)",

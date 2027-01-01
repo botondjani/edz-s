@@ -33,6 +33,9 @@ import hu.edzes.app
 import hu.edzes.dao
 import hu.edzes.data.Activity
 import hu.edzes.data.Feedback
+import hu.edzes.data.Tracks
+import hu.edzes.model.Best
+import hu.edzes.model.newRecords
 import hu.edzes.maxHr
 import android.content.Context
 import androidx.core.content.edit
@@ -42,8 +45,10 @@ import hu.edzes.model.strengthSummary
 import hu.edzes.model.zoneSeconds
 import hu.edzes.prefs
 import hu.edzes.sync.Sync
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Görgőzés után az értékelés eggyel eltolhatja az ajánlott fokozatokat; edzésenként egyszer. */
 private fun learnGear(ctx: Context, activityId: Long, difficulty: Int) {
@@ -74,6 +79,12 @@ fun FeedbackScreen(activityId: Long, onDone: () -> Unit) {
         val logs = ctx.dao.setLogs(a.id)
         sets = strengthSummary(logs, logs.map { it.exercise }.distinct().associateWith { e -> ctx.dao.setsBefore(e, a.startMs).run { filter { it.activityId == first().activityId } } })
     }
+    var records by remember(activityId) { mutableStateOf(emptyList<Pair<Best, Best>>()) }
+    LaunchedEffect(activityId) {
+        val all = ctx.dao.activitiesSince(0)
+        val logs = ctx.dao.allSetLogs()
+        records = withContext(Dispatchers.IO) { newRecords(activityId, all, logs) { Tracks.read(ctx, it.id) } }
+    }
     BackHandler(onBack = onDone)
     Surface(Modifier.fillMaxSize()) {
         Column(
@@ -90,6 +101,10 @@ fun FeedbackScreen(activityId: Long, onDone: () -> Unit) {
                         if (times.isNotEmpty()) Text(times, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
                     }
                 }
+            }
+            if (records.isNotEmpty()) Panel(color = MaterialTheme.colorScheme.tertiaryContainer) {
+                Text(if (records.size == 1) "Új rekord" else "Új rekordok", style = MaterialTheme.typography.titleLarge)
+                records.forEach { (now, old) -> DetailRow(now.label, now.value, "eddig ${old.value}") }
             }
             if (sets.isNotEmpty()) Panel {
                 Text("A sorozataid", style = MaterialTheme.typography.titleMedium)

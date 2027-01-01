@@ -40,6 +40,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.produceState
+import hu.edzes.data.Tracks
+import hu.edzes.model.Best
+import hu.edzes.model.records
 import hu.edzes.model.diaryStory
 import hu.edzes.model.easyShare
 import hu.edzes.model.formSeries
@@ -55,7 +59,9 @@ import hu.edzes.model.trainingLoad
 import hu.edzes.model.trainingReport
 import hu.edzes.model.zoneSeconds
 import hu.edzes.maxHr
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -84,8 +90,13 @@ fun StatsScreen() {
     val byWeek = (0 until WEEKS).map { w -> activities.filter { dayOfMs(it.startMs).monday() == firstWeek.plusWeeks(w.toLong()) } }
 
     var open by rememberSaveable { mutableStateOf<String?>(null) }
+    val best by produceState(emptyList<Best>(), activities) {
+        val logs = ctx.dao.allSetLogs()
+        value = withContext(Dispatchers.IO) { records(activities, logs) { Tracks.read(ctx, it.id) } }
+    }
     val scroll = rememberScrollState()   // hogy visszalépéskor ugyanott folytatódjon
     if (open == ZONES) return ZoneDetail(byWeek, firstWeek, maxHr) { open = null }
+    if (open == RECORDS) return RecordsDetail(best) { open = null }
     if (open == FORM) return FormDetail(form.takeLast(WEEKS * 7), today) { open = null }
 
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -97,6 +108,7 @@ fun StatsScreen() {
         FormCard(form.last().takeIf { activities.any { dayOfMs(it.startMs) <= today.minusDays(42) } }) { open = FORM }
         IntensityCard(easyShare(activities.filter { dayOfMs(it.startMs) > today.minusDays(28) }, maxHr)) { open = ZONES }
         SportsCard(activities, today)
+        RecordsCard(best) { open = RECORDS }
         val story = diaryStory(activities, today)
         Panel {
             Text("Ez a hónap", Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.titleMedium)
@@ -109,6 +121,7 @@ fun StatsScreen() {
 
 private const val ZONES = "zonak"
 private const val FORM = "forma"
+private const val RECORDS = "rekordok"
 
 @Composable
 private fun CardTitle(text: String, opens: Boolean = false) = Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -127,8 +140,11 @@ private fun WeekCard(byWeek: List<List<Activity>>) = Panel {
     Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
         Stat("edzésidő", fmtHours(week.sumOf { it.durationS }), sizeSp = 32)
         Stat("edzés", "${week.size}", sizeSp = 32)
-        week.filter { it.sport == "run" }.sumOf { it.distanceM ?: 0.0 }.takeIf { it > 0 }?.let { Stat("km futás", kmText(it), sizeSp = 32) }
     }
+    val distances = listOf("swim" to "km úszás", "bike" to "km bringa", "run" to "km futás").mapNotNull { (sport, label) ->
+        week.filter { it.sport == sport }.sumOf { it.distanceM ?: 0.0 }.takeIf { it > 0 }?.let { label to kmText(it) }
+    }
+    if (distances.isNotEmpty()) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) { distances.forEach { (label, km) -> Stat(label, km) } }
     // Csak akkor hasonlítunk, ha a megelőző négy hétnél régebbről is van adat.
     val before = byWeek.dropLast(1).takeLast(4)
     if (byWeek.dropLast(5).any { it.isNotEmpty() })
@@ -209,6 +225,25 @@ private fun SportsCard(activities: List<Activity>, today: LocalDate) = Panel {
             }
         }
     }
+}
+
+/** Elöl a négy legfontosabb rekord, a többi koppintásra. */
+@Composable
+private fun RecordsCard(best: List<Best>, onOpen: () -> Unit) = Panel(if (best.isEmpty()) Modifier else Modifier.opens(onOpen)) {
+    CardTitle("Saját rekordok", opens = best.isNotEmpty())
+    if (best.isEmpty()) return@Panel Text("Az első mért futás vagy erősítő edzés után itt látod a legjobb eredményeidet.", style = MaterialTheme.typography.bodyLarge)
+    best.take(4).forEach { DetailRow(it.label, it.value) }
+}
+
+@Composable
+private fun RecordsDetail(best: List<Best>, onClose: () -> Unit) = DetailPage("Saját rekordok", rememberScrollState(), onClose) {
+    best.groupBy { it.group }.forEach { (group, list) ->
+        Panel {
+            CardTitle(group)
+            list.forEach { DetailRow(it.label, it.value, listOfNotNull(dayOfMs(it.startMs).format(DATE), it.note).joinToString(", ")) }
+        }
+    }
+    Note("Csak az appban látható edzésekből. A gyors kilométerek az útvonalból számolódnak; ha az nincs meg, az egész futás átlagából. A becsült távok (görgő, GPS nélküli óra) nem számítanak.")
 }
 
 @Composable

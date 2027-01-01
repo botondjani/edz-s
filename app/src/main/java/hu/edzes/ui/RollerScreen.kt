@@ -45,7 +45,11 @@ import hu.edzes.model.kmText
 import hu.edzes.model.parseGpx
 import hu.edzes.model.progress
 import hu.edzes.model.rollerWorkout
+import hu.edzes.model.ride
+import hu.edzes.model.steps
 import hu.edzes.model.summary
+import hu.edzes.model.tourFor
+import hu.edzes.maxHr
 import hu.edzes.prefs
 import hu.edzes.sync.TrackPoint
 import kotlinx.coroutines.Dispatchers
@@ -92,6 +96,11 @@ fun RollerScreen(request: RollerRequest, onClose: () -> Unit) {
 
     val planned = request.workout
     val goal = amount.toIntOrNull()?.takeIf { it in 1..500 }
+    // Ha az edzés hossza időben ismert, minden túránál látszik, meddig jutsz el rajta, és melyik illik hozzá a legjobban.
+    val seconds = (planned ?: rollerWorkout(kind, goal ?: 0, byDistance, warm, null)).steps().map { it.durationS }.takeIf { it.isNotEmpty() && null !in it }?.sumOf { it!! }?.takeIf { it > 0 }
+    val maxHr = ctx.maxHr
+    val advised = remember(tours, seconds) { seconds?.let { tourFor(tours, it, maxHr) } }
+    val reach = remember(tours, seconds) { tours.associate { it.id to seconds?.let { s -> reachText(it, s, maxHr) } } }
     Column {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -111,15 +120,15 @@ fun RollerScreen(request: RollerRequest, onClose: () -> Unit) {
                     FilterChip(byDistance, onClick = { if (!byDistance) amount = "20"; byDistance = true }, label = { Text("táv") })
                 }
                 if (kind != RideKind.FREE) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Bemelegítéssel és levezetéssel (5-5 perc)", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    Text("Bemelegítéssel és levezetéssel (5-5 perc)" + (seconds?.takeIf { warm }?.let { ", összesen ${it / 60} perc" } ?: ""), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                     Switch(warm, { warm = it })
                 }
             }
 
             Section("Útvonal")
             TourRow("Útvonal nélkül", "Csak az edzés, térkép nélkül", tour == null, onDelete = null) { tourId = null }
-            tours.forEach { t ->
-                TourRow(t.name, "${t.progress()} · ${t.gain().roundToInt()} m emelkedés", t == tour, onDelete = {
+            tours.sortedByDescending { it == advised }.forEach { t ->
+                TourRow(t.name, "${t.progress()} · ${t.gain().roundToInt()} m emelkedés", t == tour, hint = reach[t.id]?.let { if (t == advised) "Ehhez az időhöz ajánlott: $it" else it }, strong = t == advised, onDelete = {
                     Tours.delete(ctx, t.id)
                     tours = tours - t
                 }) { tourId = t.id }
@@ -152,8 +161,14 @@ fun RollerScreen(request: RollerRequest, onClose: () -> Unit) {
     }
 }
 
+/** Becslés könnyű tekeréssel: befér-e a túra hátralévő része az időbe, vagy meddig jutsz. */
+private fun reachText(t: Tour, seconds: Int, maxHr: Int): String {
+    val left = t.ride(maxHr).second
+    return if (left <= seconds * 1.1) "kb. ${fmtHours(left)} a végéig" else "${seconds / 60} perc alatt kb. ${kmText(t.ride(maxHr, seconds).first)} km"
+}
+
 @Composable
-private fun TourRow(title: String, info: String, selected: Boolean, onDelete: (() -> Unit)?, onClick: () -> Unit) = Surface(
+private fun TourRow(title: String, info: String, selected: Boolean, onDelete: (() -> Unit)?, hint: String? = null, strong: Boolean = false, onClick: () -> Unit) = Surface(
     onClick, Modifier.fillMaxWidth().then(if (selected) Modifier.border(2.dp, sportColor("indoor"), MaterialTheme.shapes.medium) else Modifier),
     shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer,
 ) {
@@ -161,6 +176,7 @@ private fun TourRow(title: String, info: String, selected: Boolean, onDelete: ((
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             Text(info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+            hint?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = if (strong) sportColor("indoor") else MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         onDelete?.let { IconButton(onClick = it) { Icon(Icons.Default.Close, "$title törlése") } }
     }

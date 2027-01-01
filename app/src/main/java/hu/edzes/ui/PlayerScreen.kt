@@ -3,6 +3,7 @@ package hu.edzes.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,6 +35,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -54,6 +57,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.compositeOver
@@ -67,10 +72,13 @@ import hu.edzes.model.HOME_STRENGTH
 import hu.edzes.model.StravaExercises
 import hu.edzes.model.Tour
 import hu.edzes.model.kmText
+import hu.edzes.model.nextSet
+import hu.edzes.model.setIndex
 import hu.edzes.model.steps
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import kotlinx.coroutines.flow.first
 import kotlin.math.roundToInt
 
 private fun num(d: Double) = if (d % 1.0 == 0.0) d.toInt().toString() else d.toString()
@@ -134,81 +142,7 @@ fun PlayerScreen(state: PlayerState) {
             else if (state.stepCount > 0) LinearProgressIndicator(
                 progress = { state.index.toFloat() / state.stepCount }, modifier = Modifier.fillMaxWidth().padding(top = 16.dp), color = color,
             )
-            val tour = state.tour
-            if (tour != null) TourView(tour, state.tourM, Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
-
-            if (state.paused) Text("Szünetel", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.tertiary)
-            else if (cardio) CoachPill(state)
-            if (tour != null) {
-                // A térkép mellett kisebb számmal, hogy minden kiférjen.
-                Text(stepClock(state), style = numberStyle(56), maxLines = 1)
-                Text(listOfNotNull(step?.title ?: if (state.stepCount == 0) "Eltelt idő" else "Minden szakasz kész", state.next?.let { "utána ${it.title}" }).joinToString(" · "), style = MaterialTheme.typography.titleMedium, maxLines = 1)
-            } else if (step == null && cardio) {
-                // Szabad futás/kerékpár, vagy a szakaszok elfogytak: a fő szám az eltelt idő.
-                BigNumber(fmtClock(state.totalMs / 1000))
-                Text(if (state.stepCount == 0) state.workout.target ?: "Szabad edzés" else "Minden szakasz kész", style = MaterialTheme.typography.titleMedium)
-            } else if (step == null) {
-                Text(
-                    if (state.stepCount == 0) "Szabad edzés" else "Minden lépés kész",
-                    style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center,
-                )
-                Text("Adj hozzá gyakorlatot, vagy fejezd be az edzést.", Modifier.padding(top = 8.dp))
-            } else {
-                Text(step.title, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center)
-                if (step.info.isNotEmpty()) Text(step.info, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-                when {
-                    step.durationS != null -> BigNumber(fmtClock((step.durationS * 1000L - state.stepMs + 999) / 1000))
-                    step.distanceM != null -> {
-                        BigNumber(fmtMeters((step.distanceM - state.stepDistM).toInt().coerceAtLeast(0)))
-                        Text(
-                            if (state.gps || state.gear != null) "hátra · eltelt ${fmtClock(state.stepMs / 1000)}" else "A szakasz végén koppints a Tovább gombra",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                    else -> SetInput(state.index, step, entered)
-                }
-                state.next?.let {
-                    if (step.rest && step.durationS != null && !cardio) Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        FilledTonalButton(onClick = { Player.extendRest(-15) }) { Text("−15 mp") }
-                        FilledTonalButton(onClick = { Player.extendRest(15) }) { Text("+15 mp") }
-                    }
-                    Text("Következő: ${it.title} ${it.info}", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-                }
-            }
-
-            if (tour == null) Spacer(Modifier.weight(1f))
-            state.gear?.let { GearRow(it) }
-            if (state.workout.sport != "swim" && (cardio || state.heartRate != null)) Row(Modifier.fillMaxWidth()) {
-                if (cardio && !indoor) {
-                    Metric("km", if (state.gps) "%.2f".format(HU, state.totalDistM / 1000) else "–", Modifier.weight(1f))
-                    if (hasPace(state.workout.sport)) Metric(paceUnit(state.workout.sport), fmtPace(state.paceSPerKm, state.workout.sport), Modifier.weight(1f))
-                }
-                if (state.gear != null) {
-                    Metric("km (becsült)", "%.2f".format(HU, state.totalDistM / 1000), Modifier.weight(1f))
-                    Metric("km/h (becsült)", state.speedKmh?.let { "%.0f".format(HU, it) } ?: "–", Modifier.weight(1f))
-                }
-                Metric(
-                    "pulzus" + (state.zone?.takeIf { it > 0 }?.let { " · Z$it" } ?: ""), state.heartRate?.toString() ?: "–", Modifier.weight(1f),
-                    state.zone?.takeIf { it > 0 }?.let { ZONE_COLORS[it] } ?: Color.Unspecified,
-                )
-            }
-            if (state.heartRate != null) ZoneBar(state.zone, state.targetZone)
-            else state.hrStatus?.let { Text("Pulzusmérő: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline) }
-            if (state.splits.isNotEmpty()) {
-                val unit = state.splitM / 1000
-                Text(
-                    state.splits.withIndex().toList().takeLast(3).joinToString("   ") { (i, s) -> "${(i + 1) * unit}. km  ${fmtClock(s.toLong())}" },
-                    Modifier.fillMaxWidth().padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
-                )
-            }
-            if (state.gear != null) Unit else if (indoor) Text(
-                "Úszás közben az időt mérem. A távot a végén írod be, a pulzust az óra adja hozzá.",
-                Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
-            ) else if (cardio && !state.gps) Text(
-                "Nincs GPS (engedély vagy helymeghatározás kikapcsolva): táv és tempó nem mérhető.",
-                Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center,
-            )
+            if (state.workout.sport in BIG_NUMBER_SPORTS) BigPages(state, Modifier.weight(1f)) { PlayerBody(state, entered) } else PlayerBody(state, entered)
 
             Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundButton(R.drawable.ic_prev, "Vissza", 60.dp, enabled = state.index > 0) { Player.prev() }
@@ -251,6 +185,149 @@ fun PlayerScreen(state: PlayerState) {
             }
         },
     )
+}
+
+/** Az edzés közepe: mi megy most, mennyi van hátra, és a mért adatok. */
+@Composable
+private fun ColumnScope.PlayerBody(state: PlayerState, entered: MutableMap<String, Pair<String, String>>) {
+    val step = state.step
+    val cardio = isCardio(state.workout.sport)
+    val indoor = isIndoor(state.workout.sport)
+    val tour = state.tour
+    if (tour != null) TourView(tour, state.tourM, Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
+
+    StatusLine(state)
+    if (tour != null) {
+        // A térkép mellett kisebb számmal, hogy minden kiférjen.
+        Text(stepClock(state), style = numberStyle(56), maxLines = 1)
+        Text(listOfNotNull(step?.title ?: if (state.stepCount == 0) "Eltelt idő" else "Minden szakasz kész", state.next?.let { "utána ${it.title}" }).joinToString(" · "), style = MaterialTheme.typography.titleMedium, maxLines = 1)
+    } else if (step == null && cardio) {
+        // Szabad futás/kerékpár, vagy a szakaszok elfogytak: a fő szám az eltelt idő.
+        BigNumber(fmtClock(state.totalMs / 1000))
+        Text(if (state.stepCount == 0) state.workout.target ?: "Szabad edzés" else "Minden szakasz kész", style = MaterialTheme.typography.titleMedium)
+    } else if (step == null) {
+        Text(
+            if (state.stepCount == 0) "Szabad edzés" else "Minden lépés kész",
+            style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center,
+        )
+        Text("Adj hozzá gyakorlatot, vagy fejezd be az edzést.", Modifier.padding(top = 8.dp))
+    } else {
+        Text(step.title, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center)
+        if (step.info.isNotEmpty()) Text(step.info, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        when {
+            step.durationS != null -> BigNumber(fmtClock((step.durationS * 1000L - state.stepMs + 999) / 1000))
+            step.distanceM != null -> {
+                BigNumber(fmtMeters((step.distanceM - state.stepDistM).toInt().coerceAtLeast(0)))
+                Text(
+                    if (state.gps || state.gear != null) "hátra · eltelt ${fmtClock(state.stepMs / 1000)}" else "A szakasz végén koppints a Tovább gombra",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            else -> SetInput(state.index, step, entered)
+        }
+        state.next?.let {
+            if (step.rest && step.durationS != null && !cardio) Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FilledTonalButton(onClick = { Player.extendRest(-15) }) { Text("−15 mp") }
+                FilledTonalButton(onClick = { Player.extendRest(15) }) { Text("+15 mp") }
+            }
+            Text("Következő: ${it.title} ${it.info}", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        }
+    }
+
+    if (tour == null) Spacer(Modifier.weight(1f))
+    state.gear?.let { GearRow(it) }
+    if (state.workout.sport != "swim" && (cardio || state.heartRate != null)) Row(Modifier.fillMaxWidth()) {
+        if (cardio && !indoor) {
+            Metric("km", if (state.gps) "%.2f".format(HU, state.totalDistM / 1000) else "–", Modifier.weight(1f))
+            if (hasPace(state.workout.sport)) Metric(paceUnit(state.workout.sport), fmtPace(state.paceSPerKm, state.workout.sport), Modifier.weight(1f))
+        }
+        if (state.gear != null) {
+            Metric("km (becsült)", "%.2f".format(HU, state.totalDistM / 1000), Modifier.weight(1f))
+            Metric("km/h (becsült)", state.speedKmh?.let { "%.0f".format(HU, it) } ?: "–", Modifier.weight(1f))
+        }
+        Metric(
+            "pulzus" + (state.zone?.takeIf { it > 0 }?.let { " · Z$it" } ?: ""), state.heartRate?.toString() ?: "–", Modifier.weight(1f),
+            state.zone?.takeIf { it > 0 }?.let { ZONE_COLORS[it] } ?: Color.Unspecified,
+        )
+    }
+    if (state.heartRate != null) ZoneBar(state.zone, state.targetZone)
+    else state.hrStatus?.let { Text("Pulzusmérő: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline) }
+    if (state.splits.isNotEmpty()) {
+        val unit = state.splitM / 1000
+        Text(
+            state.splits.withIndex().toList().takeLast(3).joinToString("   ") { (i, s) -> "${(i + 1) * unit}. km  ${fmtClock(s.toLong())}" },
+            Modifier.fillMaxWidth().padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
+        )
+    }
+    if (state.gear != null) Unit else if (indoor) Text(
+        "Úszás közben az időt mérem. A távot a végén írod be, a pulzust az óra adja hozzá.",
+        Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+    ) else if (cardio && !state.gps) Text(
+        "Nincs GPS (engedély vagy helymeghatározás kikapcsolva): táv és tempó nem mérhető.",
+        Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center,
+    )
+}
+
+private val BIG_NUMBER_SPORTS = setOf("run", "bike", "walk")
+
+/** Oldalra húzva egyszerre csak egy-két óriási szám, hogy futás közben is leolvasható legyen; az első oldal a teljes nézet. */
+@Composable
+private fun BigPages(state: PlayerState, modifier: Modifier, full: @Composable ColumnScope.() -> Unit) {
+    val pager = rememberPagerState { 4 }
+    HorizontalPager(pager, modifier) { page ->
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (page == 0) return@Column full()
+            Text(listOfNotNull(state.step?.title, state.step?.let { stepClock(state) }).joinToString(" · "), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleLarge, maxLines = 1)
+            Spacer(Modifier.height(8.dp))
+            StatusLine(state)
+            Spacer(Modifier.weight(1f))
+            when (page) {
+                1 -> {
+                    HugeNumber(fmtPace(state.paceSPerKm, state.workout.sport), paceUnit(state.workout.sport))
+                    Spacer(Modifier.weight(1f))
+                    HugeNumber(if (state.gps) "%.2f".format(HU, state.totalDistM / 1000) else "–", "km")
+                }
+                2 -> {
+                    val zone = state.zone?.takeIf { it > 0 }
+                    HugeNumber(state.heartRate?.toString() ?: "–", "pulzus", zone?.let { ZONE_COLORS[it] } ?: Color.Unspecified)
+                    Spacer(Modifier.weight(1f))
+                    HugeNumber(zone?.let { "Z$it" } ?: "–", zone?.let { ZONE_NAMES[it - 1].lowercase() } ?: "zóna", zone?.let { ZONE_COLORS[it] } ?: Color.Unspecified)
+                    ZoneBar(state.zone, state.targetZone)
+                }
+                else -> {
+                    val unit = state.splitM / 1000
+                    if (state.splits.isEmpty()) Text("A részidők az első $unit km után jelennek meg itt.", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+                    state.splits.withIndex().toList().takeLast(4).reversed().forEach { (i, s) ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("${(i + 1) * unit}. km", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(fmtClock(s.toLong()), style = numberStyle(56), maxLines = 1)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.weight(1f))
+        }
+    }
+    Row(
+        Modifier.padding(top = 12.dp).clearAndSetSemantics { contentDescription = "${pager.currentPage + 1}. oldal a 4-ből, oldalra húzva váltható" },
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        repeat(4) { Box(Modifier.size(10.dp).clip(CircleShape).background(if (it == pager.currentPage) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant)) }
+    }
+}
+
+@Composable
+private fun HugeNumber(value: String, label: String, color: Color = Color.Unspecified) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Text(value, style = numberStyle(120), color = color, maxLines = 1, softWrap = false)
+    Text(label, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** Szünet vagy edzői jelzés, mindkettő ugyanott. */
+@Composable
+private fun StatusLine(state: PlayerState) {
+    if (state.paused) Text(if (state.autoPaused) "Megálltál, az óra is áll" else "Szünetel", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.tertiary)
+    else if (isCardio(state.workout.sport)) CoachPill(state)
 }
 
 /**
@@ -399,14 +476,21 @@ private fun SetInput(index: Int, step: Step, entered: MutableMap<String, Pair<St
     val exercise = step.exercise ?: return
     var reps by remember(index, exercise) { mutableStateOf(entered[exercise]?.first ?: step.reps?.toIntOrNull()?.toString() ?: "") }
     var weight by remember(index, exercise) { mutableStateOf(entered[exercise]?.second ?: step.weightKg?.let(::num) ?: "") }
-    var last by remember(exercise) { mutableStateOf<SetLog?>(null) }
+    var last by remember(exercise) { mutableStateOf(emptyList<SetLog>()) }
+    var hard by remember(exercise) { mutableStateOf(false) }
     LaunchedEffect(index, exercise) {
-        last = dao.lastSet(exercise)
-        if (reps.isEmpty()) reps = last?.reps?.toString().orEmpty()
-        if (weight.isEmpty()) weight = last?.weightKg?.let(::num).orEmpty()
+        val sets = dao.setsBefore(exercise, System.currentTimeMillis())
+        last = sets.filter { it.activityId == sets.first().activityId }
+        hard = last.isNotEmpty() && dao.feedback(last.first().activityId).first()?.difficulty == 5
+        if (reps.isEmpty()) reps = last.lastOrNull()?.reps?.toString().orEmpty()
+        if (weight.isEmpty()) weight = last.lastOrNull()?.weightKg?.let(::num).orEmpty()
     }
-    last?.let {
-        Text("Legutóbb: ${it.reps} ism." + (it.weightKg?.let { kg -> " × ${fmtKg(kg)}" } ?: ""), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium)
+    if (last.isNotEmpty()) {
+        val kg = last.maxOf { it.weightKg ?: 0.0 }
+        Text("Legutóbb: ${last.joinToString(", ") { "${it.reps}" }} ism." + if (kg > 0) " × ${fmtKg(kg)}" else "", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyLarge)
+        nextSet(last, setIndex(step.info), step.reps, step.weightKg, hard)?.let {
+            Text(it, style = MaterialTheme.typography.titleMedium, color = sportColor("strength"), textAlign = TextAlign.Center)
+        }
     }
     Stepper("Ismétlés", reps, 1.0, false) { reps = it }
     Stepper("Súly (kg)", weight, 2.5, true) { weight = it }
