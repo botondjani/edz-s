@@ -64,6 +64,8 @@ import hu.edzes.model.isCardio
 import hu.edzes.model.trainingLoad
 import hu.edzes.model.paceUnit
 import hu.edzes.model.paceSeries
+import hu.edzes.model.pulseDrift
+import kotlin.math.roundToInt
 import hu.edzes.model.zoneSeconds
 import hu.edzes.player.PlayerService
 import hu.edzes.prefs
@@ -184,6 +186,7 @@ private class Curves(points: List<TrackPoint>, sport: String) {
     val pace = if (heat != null) emptyList() else paceSeries(track).filter { it.second < 1200 }
         .map { (ms, s) -> at(ms) to if (isRide(sport)) 3600 / s else if (sport == "swim") s / 10 else s }
     val hr = points.filter { it.hr != null }.map { at(it.timeMs) to it.hr!!.toFloat() }
+    val drift = if (sport == "run") pulseDrift(points) else null
     val minutes = (length / 60_000.0).let { m -> minuteTicks(m).map { (it / m).toFloat() to "$it p" } }
 }
 
@@ -191,7 +194,7 @@ private class Curves(points: List<TrackPoint>, sport: String) {
  * Az edzés GPS- és pulzuspontjai, és hogy az útvonalhoz kell-e még engedély. Az útvonalat azonnal átadja, a pulzussal kiegészítve újra. Az útvonal az appból, a Health Connectből vagy
  * a Stravából jön; a források egymástól függetlenek, így az egyik hibája nem viszi el a többit.
  */
-private suspend fun loadPoints(ctx: Context, a: Activity, show: suspend (List<TrackPoint>, Boolean) -> Unit) {
+suspend fun loadPoints(ctx: Context, a: Activity, show: suspend (List<TrackPoint>, Boolean) -> Unit) {
     suspend fun <T> attempt(block: suspend () -> T): T? = try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
     var gps = Tracks.read(ctx, a.id)
     if (gps.isNotEmpty()) show(gps, false)
@@ -272,10 +275,15 @@ fun ActivityDialog(a: Activity, onDismiss: () -> Unit) {
                 Text(Instant.ofEpochMilli(a.startMs).atZone(ZoneId.systemDefault()).format(TIME_FORMAT), Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.outline)
                 StatGrid(a, Modifier.padding(vertical = 12.dp))
                 Text(
-                    "Forrás: " + when (a.source) { "app" -> "ez az app"; "hc" -> "Health Connect"; else -> "Strava" } + " · terhelés: ${trainingLoad(a, maxHr).toInt()}",
+                    "Forrás: " + when (a.source) { "app" -> "ez az app"; "hc" -> "Health Connect"; else -> "Strava" } + " · terhelés: ${trainingLoad(a, maxHr, feedback?.difficulty).toInt()}" +
+                        (a.elevM?.takeIf { it >= 1 }?.let { " · emelkedés: ${it.toInt()} m" } ?: ""),
                     style = MaterialTheme.typography.bodySmall,
                 )
 
+                if (a.estimated) Text(
+                    (a.tour?.let { "Virtuális túra: $it. " } ?: "") + "A táv és a sebesség becslés, mert a görgő nem méri.",
+                    Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
+                )
                 feedback?.let { Text("Nehézség: ${DIFFICULTY[it.difficulty - 1].lowercase()}" + (it.note?.let { n -> ". $n" } ?: ""), Modifier.padding(top = 8.dp)) }
 
                 val c = curves
@@ -310,6 +318,15 @@ fun ActivityDialog(a: Activity, onDismiss: () -> Unit) {
                     Section("Pulzus (bpm)")
                     LineChart(listOf(MaterialTheme.colorScheme.error to hr), c!!.minutes)
                     Text("legalacsonyabb ${hr.minOf { it.second }.toInt()} · legmagasabb ${hr.maxOf { it.second }.toInt()}", style = MaterialTheme.typography.bodySmall)
+                }
+                c?.drift?.let { d ->
+                    Section("Állóképesség")
+                    Text(
+                        if (d < 1) "A futás második felében ugyanahhoz a tempóhoz nem kellett magasabb pulzus."
+                        else "A futás második felében ugyanahhoz a tempóhoz ${d.roundToInt()}%-kal magasabb pulzus kellett.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text("Minél kisebb, annál jobban bírod a távot. Dombos pályán, melegben vagy ha gyorsítottál a végén, kevésbé megbízható.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
                 }
                 zoneSeconds(a.hrHist, maxHr)?.let { z ->
                     Section("Idő a zónákban")

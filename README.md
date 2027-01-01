@@ -7,12 +7,18 @@ Személyes, offline-first Android edzésapp. Nincs saját szerver: minden adat a
 - **Három fül**: az *Edzés* a mai edzést, a gyorsindítást és a lapozható hetet mutatja (kész / kihagyva jelölés,
   áthelyezés), az *Naplóm* a megtörtént edzéseket és a statisztikát,
   az *Egészség* az alvást és az életjeleket.
-- **Edzés indítása** (Edzés fül): Futás / Kerékpár élő idővel, távval, tempóval és pulzussal, GPS-szel rögzítve; Beltéri bicikli / Úszás idővel, a táv a végén írható be;
+- **Edzés indítása** (Edzés fül): Futás / Kerékpár élő idővel, távval, tempóval és pulzussal, GPS-szel rögzítve; Úszás idővel, a táv a végén írható be;
+  bármelyik sport utólag is beírható;
   Foci GPS-szel, utána hőtérképpel; két beépített otthoni erősítő edzés;
   Súlyzós edzés sorozatnaplóval és pihenő-visszaszámlálóval; Intervall-szerkesztő (bemelegítés, N × munka idő vagy táv
   szerint + pihenő, levezetés), sablonként menthető. Magyar hangbemondás, zárolt képernyő mellett is; kilométerenként
   a km ideje, átlagtempó és pulzus (képernyőn is), intervallnál részidők; kérésre 2,5 percenként pulzusbemondás.
   Köredzés: a tervezett edzés „▶ Körökben” gombjával a gyakorlatok körönként váltakoznak.
+- **Görgő** (mechanikus, hat fokozat, mérés nélkül): könnyű tekerés időre vagy távra, 4×4 intervall vagy csak indítás. Az app
+  a célzónához és a terephez fokozatot ajánl, a pulzus eltérésekor arrébb lép, és az edzés utáni értékelésből tanul. A táv és
+  a sebesség becslés a pulzusból (anélkül a fokozatból). Virtuális túra: GPX-fájlból vagy egy korábbi edzés útvonalából,
+  térképpel és magassági metszettel; több túra is futhat, mindegyik onnan folytatódik, ahol abbamaradt. Videó mellé kis lebegő
+  ablak (kép a képben). A Stravára virtuális tekerésként (`VirtualRide`) megy, ha azt nem fogadja el, beltériként.
 - **Élő pulzus**: Bluetooth LE pulzusszolgáltatásból (mellkaspánt, vagy pulzust megosztó karkötő). Fitbit Airnél a
   Google Health appban: Kapcsolatok → eszköz → Share heart rate → Get started. Beállítások → „Pulzusmérő próba”
   edzés nélkül megmutatja, megtalálja-e az app.
@@ -20,7 +26,8 @@ Személyes, offline-first Android edzésapp. Nincs saját szerver: minden adat a
   párosítás a napi tervvel. Ha ugyanazt az edzést az app is mérte, a kettőt összevonja. Úszásnál a pulzust az óra adja.
 - **Egészség** (minden kártya megnyitható részletekért): alvásszakaszok, alvásrend, nyugalmi pulzus, HRV, légzésszám, VO₂max, testsúly és napi energia a Health
   Connectből (utolsó 30 nap), a saját szokásos sávhoz mérve. Az alváspontszám saját számítás. Könnyebb napot csak akkor
-  javasol, ha legalább két mai jel szól mellette; a tervet nem írja át.
+  javasol, ha legalább két mai jel szól mellette; a tervet csak gombnyomásra
+  könnyíti, és vissza is vonható.
 - **Strava**: kétirányú szinkron duplikáció-szűréssel (feltöltés előtt mindig ellenőrzi, nincs-e már időben átfedő edzés
   a Stravában; ha a Stravában dupla edzést lát, figyelmeztet). A súlyzós edzés a Strava erőedzés-nézetébe kerül:
   sorozatokkal és izomtérképpel (a magyar gyakorlatnévből, vagy a terv `strava_exercise` mezőjéből); a leírásba csak a
@@ -28,7 +35,8 @@ Személyes, offline-first Android edzésapp. Nincs saját szerver: minden adat a
 - **Pulzuszónák**: a Beállításokban megadott max pulzusból; edzés közben látszik az aktuális zóna, és ha a szakasznak
   célzónája van (pl. `"target": "Z2"`), az app szól, ha tartósan kilépsz belőle.
 - **Edzés részletei**: útvonal OpenStreetMap-térképen (az appból, a Health Connectből vagy a Stravából), tempó- és pulzusgörbe, zónaidők, részidők / sorozatok.
-- **Statisztika** (Naplóm → Statisztika): heti edzésidő sportonként, heti zónaidők, edzettség–fáradtság görbe.
+- **Statisztika** (Naplóm → Statisztika): terhelés és regeneráció egymás mellett, táv és emelkedés sportonként, könnyű–intenzív
+  arány, heti edzésidő sportonként, heti zónaidők, edzettség–fáradtság görbe (erősítésnél perc × nehézség).
 - **Elemzés Claude-dal**: egy gombbal elemzésre kész edzésnaplót (heti összesítő, edzések, terv) oszt meg a Claude appnak
   vagy másol a vágólapra.
 - **Mentés / visszaállítás**: teljes adatbázis egy JSON fájlban (Claude-nak is feltölthető elemzésre).

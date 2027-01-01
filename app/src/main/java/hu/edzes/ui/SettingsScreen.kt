@@ -43,6 +43,7 @@ import hu.edzes.UiState
 import hu.edzes.dao
 import hu.edzes.data.Backup
 import hu.edzes.data.Templates
+import hu.edzes.data.Tours
 import androidx.health.connect.client.HealthConnectClient
 import hu.edzes.player.HeartRateMonitor
 import hu.edzes.prefs
@@ -95,6 +96,7 @@ fun SettingsScreen() {
             PrefSwitch("live_hr", true, "Élő pulzus Bluetooth-on")
             PrefSwitch("say_splits", false, "Kilométerenkénti részidő bemondása")
             PrefSwitch("hr_every", false, "Pulzus bemondása 2,5 percenként")
+            PrefSwitch("drink", false, "Ivás-emlékeztető 15 percenként")
             Text(
                 "Az élő pulzushoz az órának/karkötőnek sugároznia kell a pulzust. Fitbit Air: Google Health app → bal felül Kapcsolatok → " +
                     "az eszközöd → Pulzus megosztása (Share heart rate) → Kezdés (Get started), és ha kéri, „Mindig látható”. " +
@@ -182,7 +184,7 @@ fun SettingsScreen() {
             var restoring by remember { mutableStateOf<Backup?>(null) }
             val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
                 if (uri != null) scope.launch {
-                    val json = Json.encodeToString(ctx.dao.backup().copy(templates = Templates.load(ctx)))
+                    val json = Json.encodeToString(ctx.dao.backup().copy(templates = Templates.load(ctx), tours = Tours.all(ctx)))
                     withContext(Dispatchers.IO) { ctx.contentResolver.openOutputStream(uri)!!.use { it.write(json.toByteArray()) } }
                     ctx.toast("Mentés kész")
                 }
@@ -205,7 +207,7 @@ fun SettingsScreen() {
                     onDismissRequest = { restoring = null },
                     title = { Text("Visszaállítás") },
                     text = { Text("A fájl ${b.programs.size} programot és ${b.activities.size} edzést tartalmaz. A mostani adatok helyére kerül – biztos?") },
-                    confirmButton = { TextButton(onClick = { restoring = null; scope.launch { ctx.dao.restore(b); Templates.save(ctx, b.templates); ctx.toast("Visszaállítva") } }) { Text("Visszaállítás") } },
+                    confirmButton = { TextButton(onClick = { restoring = null; scope.launch { ctx.dao.restore(b); Templates.save(ctx, b.templates); b.tours.forEach { Tours.save(ctx, it) }; ctx.toast("Visszaállítva") } }) { Text("Visszaállítás") } },
                     dismissButton = { TextButton(onClick = { restoring = null }) { Text("Mégse") } },
                 )
             }

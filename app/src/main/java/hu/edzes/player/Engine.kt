@@ -69,6 +69,30 @@ class Engine(steps: List<Step>, index: Int = 0, stepMs: Long = 0, totalMs: Long 
         return if (wasAtEnd && more.isNotEmpty()) listOf(Event.Started(list[index])) else emptyList()
     }
 
+    /** A hátralévő lépések helyett ezek jönnek, azonnal (pl. levezetés); az eddigi idő és táv megmarad. */
+    fun finishWith(last: List<Step>): List<Event> {
+        val done = current?.let { Event.Done(it, false, stepMs, stepDistM) }
+        if (done != null) index++
+        list.subList(index, list.size).clear()
+        list += last
+        stepMs = 0; stepDistM = 0.0
+        return listOfNotNull(done, Event.Started(list[index]))
+    }
+
+    /** Az időre menő lépés hosszabbítása vagy rövidítése; legalább egy másodperc mindig marad. */
+    fun extend(seconds: Int) {
+        val step = current ?: return
+        val now = step.durationS ?: return
+        list[index] = step.copy(durationS = (now + seconds).coerceAtLeast((stepMs / 1000).toInt() + 1))
+    }
+
+    /** A gyakorlat hátralévő sorozatai helyett egy másik gyakorlat; a súlyt újra meg kell adni. */
+    fun swapExercise(name: String) {
+        val old = current?.exercise ?: next?.exercise ?: return
+        for (i in index until list.size) if (list[i].exercise == old)
+            list[i] = list[i].run { copy(title = name, exercise = name, info = info.substringBefore(" × "), weightKg = null, strava = null) }
+    }
+
     private fun advance(completed: Boolean): List<Event> {
         val done = Event.Done(list[index], completed, stepMs, stepDistM)
         index++

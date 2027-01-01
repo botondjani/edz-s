@@ -1,6 +1,14 @@
 package hu.edzes
 
+import android.app.PendingIntent
+import android.app.PictureInPictureParams
+import android.app.RemoteAction
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.drawable.Icon
+import android.os.Build
+import android.util.Rational
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -8,7 +16,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Icon
+import androidx.compose.material3.Icon as MaterialIcon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -25,6 +33,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.lifecycleScope
 import hu.edzes.player.Player
+import hu.edzes.player.PlayerService
+import hu.edzes.ui.EntryScreen
+import hu.edzes.ui.PipContent
+import hu.edzes.ui.RollerRequest
+import hu.edzes.ui.RollerScreen
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import hu.edzes.sync.Strava
 import hu.edzes.sync.Sync
 import hu.edzes.ui.HealthScreen
@@ -54,6 +69,12 @@ object UiState {
     var settings by mutableStateOf(false)
     /** Widgetről kért indítás: "planned:<id>" vagy "sport:<sport>". */
     var startRequest by mutableStateOf<String?>(null)
+    /** Nem null: a görgőzés előtti képernyő látszik. */
+    var roller by mutableStateOf<RollerRequest?>(null)
+    /** Utólagos beírás képernyője. */
+    var entry by mutableStateOf(false)
+    /** Az app most a videó fölött lebegő kis ablak. */
+    var pip by mutableStateOf(false)
 }
 
 class MainActivity : ComponentActivity() {
@@ -64,6 +85,42 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         handleIntent(intent)
         setContent { EdzesApp() }
+        // Görgőzés közben, ha kilépsz egy videóhoz, az app magától kis ablakká húzódik össze.
+        if (hasPip()) lifecycleScope.launch {
+            Player.state.map { s -> s?.takeIf { it.gear != null }?.paused }.distinctUntilChanged().collect { setPictureInPictureParams(pipParams(it)) }
+        }
+    }
+
+    private fun hasPip() = packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+    private fun rolling() = Player.state.value?.gear != null
+
+    /** paused: null, ha nincs görgős edzés. */
+    private fun pipParams(paused: Boolean?) = PictureInPictureParams.Builder().setAspectRatio(Rational(4, 3)).apply {
+        if (Build.VERSION.SDK_INT >= 31) setAutoEnterEnabled(paused != null)
+        fun action(icon: Int, label: String, what: String) = RemoteAction(
+            Icon.createWithResource(this@MainActivity, icon), label, label,
+            PendingIntent.getService(this@MainActivity, 0, Intent(this@MainActivity, PlayerService::class.java).setAction(what), PendingIntent.FLAG_IMMUTABLE),
+        )
+        if (paused != null) setActions(listOf(
+            action(R.drawable.ic_minus, "Könnyebb fokozat", PlayerService.EASIER),
+            if (paused) action(R.drawable.ic_play, "Folytatás", PlayerService.PAUSE) else action(R.drawable.ic_pause, "Szünet", PlayerService.PAUSE),
+            action(R.drawable.ic_plus, "Nehezebb fokozat", PlayerService.HARDER),
+        ))
+    }.build()
+
+    fun shrink() {
+        if (!hasPip() || !runCatching { enterPictureInPictureMode(pipParams(Player.state.value?.paused ?: false)) }.getOrDefault(false))
+            toast("A telefonod most nem engedi a kis ablakot. Beállítások → Alkalmazások → Edzés → Kép a képben")
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT < 31 && rolling() && hasPip()) runCatching { enterPictureInPictureMode(pipParams(Player.state.value?.paused)) }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        UiState.pip = isInPictureInPictureMode
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -112,13 +169,16 @@ fun EdzesApp() = EdzesTheme {
     val player by Player.state.collectAsState()
     val finished by Player.finished.collectAsState()
     StartRequests()
+    @Composable fun Full(onBack: () -> Unit, content: @Composable () -> Unit) {
+        BackHandler(onBack = onBack)
+        Surface(Modifier.fillMaxSize()) { Box(Modifier.safeDrawingPadding()) { content() } }
+    }
     when {
-        player != null -> PlayerScreen(player!!)
+        player != null -> if (UiState.pip) PipContent(player!!) else PlayerScreen(player!!)
         finished != null -> FeedbackScreen(finished!!) { Player.finished.value = null }
-        UiState.settings -> {
-            BackHandler { UiState.settings = false }
-            Surface(Modifier.fillMaxSize()) { Box(Modifier.safeDrawingPadding()) { SettingsScreen() } }
-        }
+        UiState.settings -> Full({ UiState.settings = false }) { SettingsScreen() }
+        UiState.roller != null -> Full({ UiState.roller = null }) { RollerScreen(UiState.roller ?: return@Full) { UiState.roller = null } }
+        UiState.entry -> Full({ UiState.entry = false }) { EntryScreen { UiState.entry = false } }
         else -> Tabs()
     }
 }
@@ -147,7 +207,7 @@ private fun Tabs() {
             tabs.forEachIndexed { i, (label, icon) ->
                 NavigationBarItem(
                     selected = tab == i, onClick = { tab = i },
-                    icon = { Icon(painterResource(icon), null) }, label = { Text(label, maxLines = 1) },
+                    icon = { MaterialIcon(painterResource(icon), null) }, label = { Text(label, maxLines = 1) },
                 )
             }
         }

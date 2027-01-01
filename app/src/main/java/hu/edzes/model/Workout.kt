@@ -30,6 +30,7 @@ data class Workout(
     val target: String? = null,
     val blocks: List<Block> = emptyList(),
     val strava: String? = null,   // Strava gyakorlatazonosító (pl. BARBELL_BENCH_PRESS), ha a terv megadja
+    val tour: String? = null,     // virtuális túra azonosítója (görgőn), lásd Tours
 )
 
 /** Egy edzés beolvasása és ellenőrzése a táblázat egy sorából. */

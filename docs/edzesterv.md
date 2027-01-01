@@ -28,5 +28,8 @@ a főképernyőn figyelmeztet.
 - `sets` és `timed` blokkban opcionális a `strava_exercise` (a Strava gyakorlatazonosítója, pl. `PULL_UP_GENERIC`);
   nélküle az app a névből választ.
 - **Sport**: `run`, `bike`, `indoor` (beltéri bicikli), `swim`, `strength`, `hiit`, `football`, `walk`, `other`.
-- Táv alapú szakaszt csak GPS-szel léptet magától az app (futás, kerékpár, séta, foci). Úszásnál és beltéri biciklinél a Tovább
-  gomb léptet, a teljes távot a végén kell beírni.
+- Táv alapú szakaszt GPS-szel léptet magától az app (futás, kerékpár, séta, foci), beltéri biciklinél a becsült távval.
+  Úszásnál a Tovább gomb léptet, a teljes távot a végén kell beírni.
+- **Beltéri bicikli** = mechanikus görgő hat fokozattal, mérés nélkül. Az app a célzónából ajánl fokozatot (Z1: 1, Z2: 3,
+  Z3: 4, Z4: 5, Z5: 6, emelkedőn nehezebb), ezért itt mindig adj meg `Z`-célt, és inkább időre tervezz: a táv és a sebesség
+  csak becslés a pulzusból. Kinti kerékpáros tervet a telefonon át lehet tenni görgőre, és fordítva.

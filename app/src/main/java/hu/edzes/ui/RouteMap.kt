@@ -92,13 +92,19 @@ private fun Heat.image(): ImageBitmap {
     return Bitmap.createBitmap(colors, cols, rows, Bitmap.Config.ARGB_8888).asImageBitmap()
 }
 
-/** Az útvonal térképen, zöld rajt- és piros célponttal, vagy (ha van heat) hőtérkép. Internet nélkül a térkép marad csak ki. */
+/**
+ * Az útvonal térképen, zöld rajt- és piros célponttal, vagy (ha van heat) hőtérkép. Internet nélkül a térkép marad csak ki.
+ * marker: hol tartunk most; ends: látsszon-e a rajt és a cél (egy útvonal-részletnél nem).
+ */
 @Composable
-fun RouteMap(points: List<Pair<Double, Double>>, line: Color, heat: Heat? = null) {
+fun RouteMap(
+    points: List<Pair<Double, Double>>, line: Color, heat: Heat? = null, marker: Pair<Double, Double>? = null, ends: Boolean = true,
+    modifier: Modifier = Modifier.height(300.dp),
+) {
     if (points.size < 2) return
     val ctx = LocalContext.current
     val dark = isSystemInDarkTheme()
-    BoxWithConstraints(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(300.dp).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceVariant)) {
+    BoxWithConstraints(modifier.padding(vertical = 4.dp).fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceVariant)) {
         val w = constraints.maxWidth.toDouble()
         val h = constraints.maxHeight.toDouble()
         val density = LocalDensity.current.density
@@ -135,9 +141,13 @@ fun RouteMap(points: List<Pair<Double, Double>>, line: Color, heat: Heat? = null
             points.forEachIndexed { i, p -> at(p).let { if (i == 0) path.moveTo(it.x, it.y) else path.lineTo(it.x, it.y) } }
             for ((color, width) in listOf(casing to 7.dp, line to 4.dp))
                 drawPath(path, color, style = Stroke(width.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-            for ((p, color) in listOf(points.first() to Color(0xFF2E9E44), points.last() to Color(0xFFD32F2F))) {
+            if (ends) for ((p, color) in listOf(points.first() to Color(0xFF2E9E44), points.last() to Color(0xFFD32F2F))) {
                 drawCircle(casing, 8.dp.toPx(), at(p))
                 drawCircle(color, 6.dp.toPx(), at(p))
+            }
+            marker?.let {
+                drawCircle(casing, 12.dp.toPx(), at(it))
+                drawCircle(Color(0xFF1765C0), 9.dp.toPx(), at(it))
             }
         }
         Text(

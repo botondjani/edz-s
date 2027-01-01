@@ -34,10 +34,26 @@ import hu.edzes.dao
 import hu.edzes.data.Activity
 import hu.edzes.data.Feedback
 import hu.edzes.maxHr
+import android.content.Context
+import androidx.core.content.edit
+import hu.edzes.model.gearCorrection
+import hu.edzes.model.isCardio
+import hu.edzes.model.strengthSummary
 import hu.edzes.model.zoneSeconds
+import hu.edzes.prefs
 import hu.edzes.sync.Sync
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+
+/** Görgőzés után az értékelés eggyel eltolhatja az ajánlott fokozatokat; edzésenként egyszer. */
+private fun learnGear(ctx: Context, activityId: Long, difficulty: Int) {
+    val (id, expected) = ctx.prefs.getString("gear_expected", null)?.split(':') ?: return
+    if (id != "$activityId") return
+    ctx.prefs.edit {
+        remove("gear_expected")
+        putInt("gear_base", (ctx.prefs.getInt("gear_base", 0) + gearCorrection(expected.toInt(), difficulty)).coerceIn(-2, 2))
+    }
+}
 
 val DIFFICULTY = listOf("Nagyon könnyű", "Könnyű", "Közepes", "Nehéz", "Nagyon nehéz")
 
@@ -51,6 +67,12 @@ fun FeedbackScreen(activityId: Long, onDone: () -> Unit) {
     LaunchedEffect(activityId) {
         activity = ctx.dao.activity(activityId)
         ctx.dao.feedback(activityId).first()?.let { difficulty = it.difficulty; note = it.note.orEmpty() }
+    }
+    var sets by remember(activityId) { mutableStateOf(emptyList<String>()) }
+    LaunchedEffect(activity) {
+        val a = activity?.takeIf { !isCardio(it.sport) } ?: return@LaunchedEffect
+        val logs = ctx.dao.setLogs(a.id)
+        sets = strengthSummary(logs, logs.map { it.exercise }.distinct().associateWith { e -> ctx.dao.setsBefore(e, a.startMs).run { filter { it.activityId == first().activityId } } })
     }
     BackHandler(onBack = onDone)
     Surface(Modifier.fillMaxSize()) {
@@ -69,6 +91,10 @@ fun FeedbackScreen(activityId: Long, onDone: () -> Unit) {
                     }
                 }
             }
+            if (sets.isNotEmpty()) Panel {
+                Text("A sorozataid", style = MaterialTheme.typography.titleMedium)
+                sets.forEach { Text(it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium) }
+            }
             Text("Milyen nehéz volt?", Modifier.padding(top = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.titleLarge)
             DIFFICULTY.forEachIndexed { i, label ->
                 val selected = difficulty == i + 1
@@ -83,6 +109,7 @@ fun FeedbackScreen(activityId: Long, onDone: () -> Unit) {
             Button(
                 onClick = {
                     val app = ctx.app
+                    learnGear(app, activityId, difficulty)
                     app.scope.launch {
                         app.dao.save(Feedback(activityId, difficulty, note.trim().ifEmpty { null }))
                         Sync.run(app)

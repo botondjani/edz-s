@@ -66,10 +66,12 @@ fun zoneSeconds(hist: String?, maxHr: Int): IntArray? {
 
 /**
  * Edzésterhelés: zónákban töltött percek zónaszámmal súlyozva (Z1 alatt 0,5).
+ * Erősítésnél a pulzus nem mutatja a valódi terhelést, ezért ott a perc × az értékelt nehézség (1–5) számít, ha van.
  * Részletes pulzus nélkül az átlagpulzus zónájával, pulzus nélkül közepes (2-es) intenzitással számol.
  */
-fun trainingLoad(a: Activity, maxHr: Int?): Double {
+fun trainingLoad(a: Activity, maxHr: Int?, difficulty: Int? = null): Double {
     val minutes = a.durationS / 60.0
+    if (!isCardio(a.sport) && difficulty != null) return minutes * difficulty
     if (maxHr == null) return minutes * 2
     zoneSeconds(a.hrHist, maxHr)?.let { z -> return z.withIndex().sumOf { (zone, s) -> s / 60.0 * if (zone == 0) 0.5 else zone.toDouble() } }
     return minutes * (a.avgHr?.let { maxOf(zoneOf(it, maxHr), 1) } ?: 2)
@@ -195,7 +197,7 @@ fun trainingReport(
     val acts = activities.filter { !it.hidden && dayOfMs(it.startMs) >= from }.sortedBy { it.startMs }
     val sb = StringBuilder("# Edzésnapló — utolsó $weeks hét ($from – $today)\n\n")
     sb.append("Max pulzus: ${maxHr ?: "nincs megadva"}. Zónák alsó határa: ${maxHr?.let { m -> (1..5).joinToString(", ") { "Z$it ${zoneFrom(it, m)}" } } ?: "–"}.\n")
-    sb.append("Terhelés = zónákban töltött percek zónaszámmal súlyozva.\n\n## Heti összesítő\n\n")
+    sb.append("Terhelés = zónákban töltött percek zónaszámmal súlyozva, erősítésnél perc × nehézség.\n\n## Heti összesítő\n\n")
     sb.append("| Hét kezdete | Edzés | Idő | Futás | Kerékpár | Terhelés | Terv teljesítve |\n|---|---|---|---|---|---|---|\n")
     for (w in 0 until weeks) {
         val start = from.plusWeeks(w.toLong())
@@ -203,17 +205,19 @@ fun trainingReport(
         val plans = planned.filter { LocalDate.ofEpochDay(it.date).monday() == start }
         fun dist(sport: String) = km(week.filter { it.sport == sport }.sumOf { it.distanceM ?: 0.0 })
         sb.append("| $start | ${week.size} | ${clock(week.sumOf { it.durationS })} | ${dist("run")} | ${dist("bike")} | ")
-        sb.append("${week.sumOf { trainingLoad(it, maxHr) }.toInt()} | ${plans.count { it.status == "DONE" }}/${plans.size} |\n")
+        sb.append("${week.sumOf { trainingLoad(it, maxHr, feedback[it.id]?.difficulty) }.toInt()} | ${plans.count { it.status == "DONE" }}/${plans.size} |\n")
     }
     sb.append("\n## Edzések\n")
     for (a in acts) {
         sb.append("\n### ${dayOfMs(a.startMs)} — ${sportName(a.sport)}: ${a.title}\n")
         val parts = mutableListOf("idő ${clock(a.durationS)}")
         a.distanceM?.let {
-            parts += "táv ${km(it)}"
+            parts += "táv ${km(it)}" + if (a.estimated) " (becsült)" else ""
             if (it > 0 && hasPace(a.sport) && !isRide(a.sport)) parts += if (a.sport == "swim") "tempó ${clock((a.durationS / (it / 100)).toInt())}/100 m" else "tempó ${clock((a.durationS / (it / 1000)).toInt())}/km"
             if (it > 0 && isRide(a.sport)) parts += "%.1f km/h".format(it / 1000 / (a.durationS / 3600.0))
         }
+        a.elevM?.takeIf { it > 0 }?.let { parts += "emelkedés ${it.toInt()} m" }
+        a.tour?.let { parts += "virtuális túra: $it" }
         a.avgHr?.let { parts += "átlagpulzus $it" }
         a.calories?.let { parts += "$it kcal" }
         sb.append("- ${parts.joinToString(", ")}\n")

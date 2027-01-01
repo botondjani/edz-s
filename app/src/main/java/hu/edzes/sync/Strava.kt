@@ -33,7 +33,7 @@ import java.time.ZoneId
 
 data class StravaActivity(
     val id: Long, val name: String, val sport: String, val startMs: Long,
-    val durationS: Int, val distanceM: Double?, val avgHr: Int?,
+    val durationS: Int, val distanceM: Double?, val avgHr: Int?, val elevM: Double? = null,
 )
 
 /** A Strava visszautasította a kérést (nem hálózati hiba). */
@@ -93,9 +93,11 @@ class Strava(ctx: Context) {
     suspend fun uploadFile(data: String, dataType: String, a: Activity, description: String): Long {
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("data_type", dataType).addFormDataPart("name", a.title)
-            .addFormDataPart("sport_type", stravaType(a.sport))
+            .addFormDataPart("sport_type", stravaType(a.sport, a.tour != null))
             .addFormDataPart("external_id", "edzes-${a.id}-${a.startMs}.$dataType")
             .addFormDataPart("file", "edzes.$dataType", data.toRequestBody("application/$dataType".toMediaType()))
+            // Már a feltöltéskor beltéri: virtuális útvonal egy percre se számítson kinti bringázásnak.
+            .apply { if (a.sport == "indoor") addFormDataPart("trainer", "1") }
             .build()
         val id = try {
             var status = call(post("uploads", body)).jsonObject
@@ -111,9 +113,15 @@ class Strava(ctx: Context) {
             // Ha a Strava szerint már fent van, azt az edzést kapcsoljuk hozzá.
             duplicateId(e.message.orEmpty()) ?: throw e
         }
-        val form = FormBody.Builder().add("name", a.title).add("sport_type", stravaType(a.sport)).add("description", description)
-        if (a.sport == "indoor") form.add("trainer", "true")
-        call(authed("activities/$id").put(form.build()).build())
+        suspend fun set(type: String, trainer: Boolean) = call(
+            authed("activities/$id").put(
+                FormBody.Builder().add("name", a.title).add("sport_type", type).add("description", description)
+                    .apply { if (a.sport == "indoor") add("trainer", "$trainer") }.build(),
+            ).build(),
+        ).jsonObject
+        if (a.tour == null) set(stravaType(a.sport), trainer = true)
+        // Ha a Strava nem fogadja el virtuálisnak, beltéri edzés marad: kinti bringázásként semmiképp ne látszódjon.
+        else if (runCatching { set("VirtualRide", trainer = false).str("sport_type") }.getOrElse { if (it is StravaException) null else throw it } != "VirtualRide") set("Ride", trainer = true)
         return id
     }
 
@@ -125,6 +133,7 @@ class Strava(ctx: Context) {
         durationS = (o.long("elapsed_time") ?: 0).toInt(),
         distanceM = o["distance"]?.jsonPrimitive?.doubleOrNull?.takeIf { it > 0 },
         avgHr = o["average_heartrate"]?.jsonPrimitive?.doubleOrNull?.toInt(),
+        elevM = o["total_elevation_gain"]?.jsonPrimitive?.doubleOrNull,
     )
 
     private suspend fun token(): String {

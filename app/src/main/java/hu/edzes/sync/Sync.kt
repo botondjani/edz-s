@@ -180,13 +180,16 @@ object Sync {
         val remote = strava.activities(sinceMs / 1000)
         val plan = planStrava(dao.activitiesSince(sinceMs - DAY_MS), remote)
         plan.links.forEach { (a, id) -> dao.update(a.copy(stravaId = id)) }
+        // Az emelkedést a Strava térképadatból számolja, a telefon GPS-magasságánál pontosabban: onnan vesszük.
+        val climbed = remote.filter { it.elevM != null }.associateBy { it.id }
+        dao.activitiesSince(sinceMs - DAY_MS).filter { it.elevM == null }.forEach { a -> climbed[a.stravaId]?.let { dao.update(a.copy(elevM = it.elevM)) } }
         // A korábbi verzió által kétszer átvett edzések második példányát elrejtjük.
         plan.duplicates.filter { !it.hidden && it.source != "app" }.forEach { dao.update(it.copy(hidden = true)) }
         val dupes = remoteDuplicates(remote)
         for (r in plan.imports) {
             val a = Activity(
                 source = "strava", sport = r.sport, title = r.name, startMs = r.startMs, durationS = r.durationS,
-                distanceM = r.distanceM, avgHr = r.avgHr, stravaId = r.id,
+                distanceM = r.distanceM, avgHr = r.avgHr, stravaId = r.id, elevM = r.elevM,
             )
             matchPlan(dao, a.copy(id = dao.insert(a)))
         }
@@ -242,7 +245,12 @@ object Sync {
             a = a.copy(needsRoute = false)
             val logs = dao.setLogs(a.id)
             // Erősítésnél a Stravára csak a testtájak kerülnek, a részletek (gyakorlatok, súlyok) az appban maradnak.
-            val description = if (isCardio(a.sport)) describe(logs) else strengthDescription(logs)
+            val estimate = when {
+                a.tour != null -> "Virtuális túra mechanikus görgőn: ${a.tour}. A táv és a sebesség becsült."
+                a.estimated -> "Mechanikus görgő, a táv becsült."
+                else -> null
+            }
+            val description = if (isCardio(a.sport)) listOfNotNull(estimate, describe(logs).ifEmpty { null }).joinToString("\n") else strengthDescription(logs)
             val strava = Strava(ctx)
             val id = when {
                 // Súlyzós / HIIT sorozatokkal: a Strava saját erőedzés-nézetébe (sorozatok, izomtérkép).

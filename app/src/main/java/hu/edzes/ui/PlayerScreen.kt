@@ -60,7 +60,18 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.Dp
 import hu.edzes.R
 import hu.edzes.model.Drift
+import hu.edzes.MainActivity
+import hu.edzes.model.COOLDOWN
+import hu.edzes.model.GEARS
+import hu.edzes.model.HOME_STRENGTH
+import hu.edzes.model.StravaExercises
+import hu.edzes.model.Tour
+import hu.edzes.model.kmText
+import hu.edzes.model.steps
+import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
+import kotlin.math.roundToInt
 
 private fun num(d: Double) = if (d % 1.0 == 0.0) d.toInt().toString() else d.toString()
 private fun String.toKg() = replace(',', '.').toDoubleOrNull()
@@ -74,6 +85,7 @@ fun PlayerScreen(state: PlayerState) {
     }
     var finishing by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
+    var swapping by remember { mutableStateOf(false) }
     // Az edzés közben beírt utolsó értékek gyakorlatonként: a következő sorozat ezekkel indul.
     val entered = remember { mutableStateMapOf<String, Pair<String, String>>() }
     BackHandler { finishing = true }
@@ -102,11 +114,16 @@ fun PlayerScreen(state: PlayerState) {
             else if (state.stepCount > 0) LinearProgressIndicator(
                 progress = { state.index.toFloat() / state.stepCount }, modifier = Modifier.fillMaxWidth().padding(top = 16.dp), color = color,
             )
-            Spacer(Modifier.weight(1f))
+            val tour = state.tour
+            if (tour != null) TourView(tour, state.tourM, Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
 
             if (state.paused) Text("Szünetel", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.tertiary)
             else if (cardio) CoachPill(state)
-            if (step == null && cardio) {
+            if (tour != null) {
+                // A térkép mellett kisebb számmal, hogy minden kiférjen.
+                Text(stepClock(state), style = numberStyle(56), maxLines = 1)
+                Text(listOfNotNull(step?.title ?: if (state.stepCount == 0) "Eltelt idő" else "Minden szakasz kész", state.next?.let { "utána ${it.title}" }).joinToString(" · "), style = MaterialTheme.typography.titleMedium, maxLines = 1)
+            } else if (step == null && cardio) {
                 // Szabad futás/kerékpár, vagy a szakaszok elfogytak: a fő szám az eltelt idő.
                 BigNumber(fmtClock(state.totalMs / 1000))
                 Text(if (state.stepCount == 0) state.workout.target ?: "Szabad edzés" else "Minden szakasz kész", style = MaterialTheme.typography.titleMedium)
@@ -124,23 +141,32 @@ fun PlayerScreen(state: PlayerState) {
                     step.distanceM != null -> {
                         BigNumber(fmtMeters((step.distanceM - state.stepDistM).toInt().coerceAtLeast(0)))
                         Text(
-                            if (state.gps) "hátra · eltelt ${fmtClock(state.stepMs / 1000)}" else "A szakasz végén koppints a Tovább gombra",
+                            if (state.gps || state.gear != null) "hátra · eltelt ${fmtClock(state.stepMs / 1000)}" else "A szakasz végén koppints a Tovább gombra",
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
                     else -> SetInput(state.index, step, entered)
                 }
                 state.next?.let {
+                    if (step.rest && step.durationS != null && !cardio) Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        FilledTonalButton(onClick = { Player.extendRest(-15) }) { Text("−15 mp") }
+                        FilledTonalButton(onClick = { Player.extendRest(15) }) { Text("+15 mp") }
+                    }
                     Text("Következő: ${it.title} ${it.info}", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                 }
             }
 
-            Spacer(Modifier.weight(1f))
+            if (tour == null) Spacer(Modifier.weight(1f))
+            state.gear?.let { GearRow(it) }
             if (state.workout.sport != "swim" && (cardio || state.heartRate != null)) Row(Modifier.fillMaxWidth()) {
                 if (cardio && !indoor) {
                     Metric("km", if (state.gps) "%.2f".format(HU, state.totalDistM / 1000) else "–", Modifier.weight(1f))
                     if (hasPace(state.workout.sport)) Metric(paceUnit(state.workout.sport), fmtPace(state.paceSPerKm, state.workout.sport), Modifier.weight(1f))
+                }
+                if (state.gear != null) {
+                    Metric("km (becsült)", "%.2f".format(HU, state.totalDistM / 1000), Modifier.weight(1f))
+                    Metric("km/h (becsült)", state.speedKmh?.let { "%.0f".format(HU, it) } ?: "–", Modifier.weight(1f))
                 }
                 Metric(
                     "pulzus" + (state.zone?.takeIf { it > 0 }?.let { " · Z$it" } ?: ""), state.heartRate?.toString() ?: "–", Modifier.weight(1f),
@@ -156,8 +182,8 @@ fun PlayerScreen(state: PlayerState) {
                     Modifier.fillMaxWidth().padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
                 )
             }
-            if (indoor) Text(
-                if (state.workout.sport == "swim") "Úszás közben az időt mérem. A távot a végén írod be, a pulzust az óra adja hozzá." else "Az időt és a pulzust mérem. A távot a végén beírhatod.",
+            if (state.gear != null) Unit else if (indoor) Text(
+                "Úszás közben az időt mérem. A távot a végén írod be, a pulzust az óra adja hozzá.",
                 Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
             ) else if (cardio && !state.gps) Text(
                 "Nincs GPS (engedély vagy helymeghatározás kikapcsolva): táv és tempó nem mérhető.",
@@ -171,16 +197,27 @@ fun PlayerScreen(state: PlayerState) {
             }
             Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!cardio) TextButton(onClick = { adding = true }) { Text("Új gyakorlat") }
+                if (!cardio && (step?.exercise ?: state.next?.exercise) != null) TextButton(onClick = { swapping = true }) { Text("Csere") }
+                if (state.gear != null) {
+                    if (step?.title != COOLDOWN.name) TextButton(onClick = { Player.coolDown() }) { Text("Levezetés") }
+                    TextButton(onClick = { (view.context as? MainActivity)?.shrink() }) { Text("Kis ablak") }
+                }
                 TextButton(onClick = { finishing = true }) { Text("Befejezés") }
             }
         }
     }
 
     if (adding) AddExerciseDialog { adding = false }
-    if (finishing && indoor) Surface(Modifier.fillMaxSize()) {
+    if (swapping) (step?.exercise ?: state.next?.exercise)?.let { SwapDialog(it) { swapping = false } }
+    // Virtuális túrán a táv a megtett útvonal, azt nem írjuk át kézzel.
+    if (finishing && indoor && state.tour == null) Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("Edzés befejezése", style = MaterialTheme.typography.headlineMedium)
-            ManualEntry(state.workout.sport, (state.totalMs / 1000).toInt(), onDismiss = { finishing = false }, onDiscard = { Player.finish(save = false) }) { s, m, _ -> Player.finish(save = true, s, m) }
+            val estimate = state.totalDistM.takeIf { state.gear != null && it >= 100 }
+            ManualEntry(state.workout.sport, (state.totalMs / 1000).toInt(), estimateM = estimate, onDismiss = { finishing = false }, onDiscard = { Player.finish(save = false) }) { s, m, _ ->
+                // Az átírt (vagy kitörölt) táv a becslés helyére lép.
+                Player.finish(save = true, s, if (m == estimate) null else m ?: 0.0)
+            }
         }
     } else if (finishing) AlertDialog(
         onDismissRequest = { finishing = false },
@@ -198,24 +235,26 @@ fun PlayerScreen(state: PlayerState) {
 
 /**
  * Idő és táv beírása ott, ahol a telefon nem tud távot mérni. measuredS: a mért idő; ha null, az egészet utólag írjuk be,
- * ekkor a kezdés is kell, hogy az óra adataival ugyanaz az edzés legyen.
+ * ekkor a kezdés is kell, hogy az óra adataival ugyanaz az edzés legyen. estimateM: becsült táv, amit át lehet írni.
  */
 @Composable
-fun ManualEntry(sport: String, measuredS: Int?, modifier: Modifier = Modifier, onDismiss: () -> Unit, onDiscard: (() -> Unit)? = null, onSave: (Int, Double?, LocalTime?) -> Unit) {
+fun ManualEntry(sport: String, measuredS: Int?, modifier: Modifier = Modifier, estimateM: Double? = null, date: LocalDate = LocalDate.now(), onDismiss: () -> Unit, onDiscard: (() -> Unit)? = null, onSave: (Int, Double?, Long?) -> Unit) {
     val before = remember { measuredS?.let { ((it + 30) / 60).toString() }.orEmpty() }
     var minutes by remember { mutableStateOf(before) }
-    var distance by remember { mutableStateOf("") }
+    val guess = remember { estimateM?.let(::kmText).orEmpty() }
+    var distance by remember { mutableStateOf(guess) }
     var start by remember { mutableStateOf("") }
     val swim = sport == "swim"
     // Ha az időhöz nem nyúltak, a mért másodpercek maradnak.
     val seconds = if (measuredS != null && minutes == before) measuredS else minutes.toKg()?.takeIf { it > 0 }?.let { (it * 60).toInt() }
-    val meters = distance.toKg()?.takeIf { it > 0 }?.let { if (swim) it else it * 1000 }
+    val meters = if (guess.isNotEmpty() && distance == guess) estimateM else distance.toKg()?.takeIf { it > 0 }?.let { if (swim) it else it * 1000 }
     val from = runCatching { LocalTime.parse(start.trim().replace('.', ':').padStart(5, '0')) }.getOrNull()
-        ?.takeIf { seconds != null && LocalTime.now().toSecondOfDay() - it.toSecondOfDay() >= seconds }
+        ?.let { date.atTime(it).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
+        ?.takeIf { seconds != null && System.currentTimeMillis() - it >= seconds * 1000L }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (measuredS == null) OutlinedTextField(start, { start = it }, Modifier.fillMaxWidth(), label = { Text("Kezdés (pl. 18:30)") }, singleLine = true)
         NumberField("Idő (perc)", minutes, Modifier.fillMaxWidth(), decimal = true) { minutes = it }
-        NumberField(if (swim) "Táv (méter)" else "Táv (km, nem kötelező)", distance, Modifier.fillMaxWidth(), decimal = !swim) { distance = it }
+        if (isCardio(sport)) NumberField(if (swim) "Táv (méter)" else if (estimateM != null) "Táv (km, becsült)" else "Táv (km, nem kötelező)", distance, Modifier.fillMaxWidth(), decimal = !swim) { distance = it }
         Button(
             onClick = { onSave(seconds!!, meters, from) }, Modifier.fillMaxWidth().height(56.dp),
             enabled = seconds != null && (distance.isBlank() || meters != null) && (measuredS != null || from != null),
@@ -237,8 +276,8 @@ private fun CoachPill(state: PlayerState) {
     }
     val measured = if (state.targetZone != null && state.zone != null) true else state.targetPace != null && state.paceSPerKm != null
     val (text, color) = when (state.drift) {
-        Drift.HR_HIGH, Drift.TOO_FAST -> "Lassíts" to MaterialTheme.colorScheme.error
-        Drift.HR_LOW, Drift.TOO_SLOW -> "Gyorsíts" to MaterialTheme.colorScheme.tertiary
+        Drift.HR_HIGH, Drift.TOO_FAST -> (if (state.gear != null) "Könnyíts" else "Lassíts") to MaterialTheme.colorScheme.error
+        Drift.HR_LOW, Drift.TOO_SLOW -> (if (state.gear != null) "Nehezíts" else "Gyorsíts") to MaterialTheme.colorScheme.tertiary
         null -> (if (measured) "Jó így" else "Mérésre vár") to if (measured) sportColor("football") else MaterialTheme.colorScheme.outline
     }
     Surface(shape = CircleShape, color = color.copy(alpha = 0.18f)) {
@@ -255,6 +294,64 @@ private fun ZoneBar(zone: Int?, target: Int?) = Row(Modifier.fillMaxWidth().padd
     for (z in 1..5) Box(
         Modifier.weight(1f).height(12.dp).clip(CircleShape).background(ZONE_COLORS[z].copy(alpha = if (z == zone) 1f else 0.25f))
             .then(if (z == target) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier),
+    )
+}
+
+/** Az ajánlott fokozat, és két nagy gomb, ha könnyebb vagy nehezebb kellene. */
+@Composable
+private fun GearRow(gear: Int) = Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    RoundButton(R.drawable.ic_minus, "Könnyebb fokozat", 60.dp, enabled = gear > 1) { Player.shiftGear(-1) }
+    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("$gear. fokozat", style = numberStyle(34), color = sportColor("indoor"), maxLines = 1)
+        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (g in 1..GEARS) Box(Modifier.size(width = 20.dp, height = 6.dp).clip(CircleShape).background(if (g <= gear) sportColor("indoor") else MaterialTheme.colorScheme.outlineVariant))
+        }
+    }
+    RoundButton(R.drawable.ic_plus, "Nehezebb fokozat", 60.dp, enabled = gear < GEARS) { Player.shiftGear(1) }
+}
+
+/** A túra aktuális 5 km-es szakasza térképen és magassági metszeten, a helyünkkel. */
+@Composable
+private fun TourView(tour: Tour, atM: Double, modifier: Modifier) = Column(modifier.padding(top = 8.dp)) {
+    val part = (atM / 5000).toInt().coerceAtMost((tour.lengthM / 5000).toInt())
+    // Az utolsó, rövid maradékot nem mutatjuk külön, a végén az utolsó 5 km látszik.
+    val to = ((part + 1) * 5000.0).coerceAtMost(tour.lengthM)
+    val from = (to - 5000).coerceAtLeast(0.0)
+    val route = remember(tour.id, from, to) { listOf(tour.at(from)) + tour.points.filter { it.m > from && it.m < to } + tour.at(to) }
+    val here = tour.at(atM)
+    RouteMap(remember(route) { route.map { it.lat to it.lon } }, sportColor("indoor"), marker = here.lat to here.lon, ends = false, modifier = Modifier.weight(1f))
+    ElevationProfile(tour, from, to, atM)
+    val grade = tour.grade(atM).roundToInt()
+    Text(
+        "${kmText(atM)} / ${kmText(tour.lengthM)} km · ${if (grade > 0) "emelkedő $grade%" else if (grade < 0) "lejtő ${-grade}%" else "sík"}",
+        Modifier.fillMaxWidth().padding(bottom = 4.dp), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
+    )
+}
+
+/** Gyakorlatcsere: ugyanarra a testtájra való gyakorlatok a saját naplódból és az otthoni edzésekből. */
+@Composable
+private fun SwapDialog(exercise: String, onDismiss: () -> Unit) {
+    val dao = LocalContext.current.dao
+    var options by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(exercise) {
+        val all = dao.exercises() + HOME_STRENGTH.flatMap { w -> w.steps().filter { it.reps != null }.map { it.title } }
+        fun area(name: String) = StravaExercises.area(StravaExercises.of(name))
+        options = all.distinct().filter { it != exercise && area(it) == area(exercise) }.take(6)
+    }
+    var other by remember { mutableStateOf("") }
+    fun swap(name: String) { Player.swapExercise(name); onDismiss() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Mi legyen helyette?") },
+        text = {
+            Column {
+                Text("$exercise helyett a hátralévő sorozatokban:", style = MaterialTheme.typography.bodyMedium)
+                options.forEach { TextButton(onClick = { swap(it) }) { Text(it) } }
+                OutlinedTextField(other, { other = it }, label = { Text("Más gyakorlat") }, singleLine = true)
+            }
+        },
+        confirmButton = { TextButton(enabled = other.isNotBlank(), onClick = { swap(other.trim()) }) { Text("Csere") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Mégse") } },
     )
 }
 
@@ -280,10 +377,10 @@ private fun BigNumber(text: String) = Text(text, style = numberStyle(92), maxLin
 private fun SetInput(index: Int, step: Step, entered: MutableMap<String, Pair<String, String>>) {
     val dao = LocalContext.current.dao
     val exercise = step.exercise ?: return
-    var reps by remember(index) { mutableStateOf(entered[exercise]?.first ?: step.reps?.toIntOrNull()?.toString() ?: "") }
-    var weight by remember(index) { mutableStateOf(entered[exercise]?.second ?: step.weightKg?.let(::num) ?: "") }
+    var reps by remember(index, exercise) { mutableStateOf(entered[exercise]?.first ?: step.reps?.toIntOrNull()?.toString() ?: "") }
+    var weight by remember(index, exercise) { mutableStateOf(entered[exercise]?.second ?: step.weightKg?.let(::num) ?: "") }
     var last by remember(exercise) { mutableStateOf<SetLog?>(null) }
-    LaunchedEffect(index) {
+    LaunchedEffect(index, exercise) {
         last = dao.lastSet(exercise)
         if (reps.isEmpty()) reps = last?.reps?.toString().orEmpty()
         if (weight.isEmpty()) weight = last?.weightKg?.let(::num).orEmpty()

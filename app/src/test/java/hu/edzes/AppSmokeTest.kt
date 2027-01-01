@@ -33,7 +33,10 @@ import androidx.compose.ui.test.performTextInput
 import android.location.Location
 import android.location.LocationManager
 import hu.edzes.data.Templates
+import hu.edzes.data.Tours
 import hu.edzes.data.Tracks
+import hu.edzes.model.buildTour
+import androidx.compose.ui.test.performTextReplacement
 import hu.edzes.model.intervalWorkout
 import org.junit.Assert.assertTrue
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -156,6 +159,83 @@ class AppSmokeTest {
         assertTrue(runBlocking { dao.setLogs(run.id) }.all { it.startMs!! < it.endMs!! })
     }
 
+    /** Virtuális túra görgőn: kitalált dombos körút, kis ablak, levezetés, mentés; a túra onnan folytatható, ahol abbamaradt. */
+    private fun rollerTour() {
+        val app = rule.activity.app
+        val points = (0..360).map {
+            val r = Math.toRadians(it.toDouble())
+            TrackPoint(0, 47.51 + 0.03 * sin(r), 19.05 + 0.05 * cos(r) + 0.008 * sin(3 * r), 180 + 70 * sin(4 * r))
+        }
+        val tour = buildTour("kor", "Dombos kör", points)!!
+        Tours.save(app, tour.copy(doneM = 6000.0))
+        tab("Edzés")
+        rule.onNodeWithText("Görgő").performScrollTo().performClick()
+        await { rule.onAllNodesWithText("Dombos kör").fetchSemanticsNodes().isNotEmpty() }
+        shot("gorgo-valaszto")
+        rule.onNodeWithText("Dombos kör").performScrollTo().performClick()
+        repeat(10) { rule.waitForIdle(); Thread.sleep(50) }
+        rule.onNodeWithText("Indítás").performScrollTo()
+        shot("gorgo-tura-valasztva")
+        rule.onNodeWithText("Indítás").performClick()
+        val service = Robolectric.buildService(PlayerService::class.java).create().startCommand(0, 0)
+        idle(310)   // a bemelegítés letelt
+        repeat(10) { rule.waitForIdle(); Thread.sleep(50) }
+        rule.onNodeWithText("Tekerés · utána Levezetés").assertIsDisplayed()
+        shot("gorgo-tura")
+        val gear = Player.state.value!!.gear!!
+        rule.onNodeWithContentDescription("Könnyebb fokozat").performClick()
+        assertEquals(gear - 1, Player.state.value!!.gear)
+        service.get().onStartCommand(android.content.Intent(PlayerService.HARDER), 0, 0)   // a kis ablak gombja
+        assertEquals(gear, Player.state.value!!.gear)
+        rule.runOnUiThread { UiState.pip = true }
+        shot("gorgo-kis-ablak")
+        rule.runOnUiThread { UiState.pip = false }
+        rule.waitForIdle()
+        val before = Player.state.value!!.totalDistM
+        rule.onNodeWithText("Levezetés").performClick()
+        idle(60)
+        assertTrue(Player.state.value!!.totalDistM > before)
+        assertEquals(1, Player.state.value!!.gear)
+        rule.onNodeWithText("Befejezés").performClick()
+        rule.onNodeWithText("Mentés").performClick()
+        service.destroy()
+        await { Player.finished.value != null }
+        val a = runBlocking { app.db.dao().activities().first() }.first { it.tour != null }
+        assertEquals("Dombos kör" to true, a.tour to a.estimated)
+        assertTrue("${a.distanceM}", a.distanceM!! in 1000.0..5000.0)
+        val track = Tracks.read(app, a.id)
+        assertTrue("${track.size}", track.size > 60 && track.all { it.lat != null && it.altM != null })
+        assertEquals(6000 + a.distanceM!!, Tours.load(app, "kor")!!.doneM, 0.5)
+        rule.onNodeWithText("Nagyon nehéz").performClick()
+        rule.onNodeWithText("Kész").performScrollTo().performClick()
+        assertEquals(-1, app.prefs.getInt("gear_base", 0))
+    }
+
+    /** Tegnapi edzés beírása utólag; ugyanarra az időre másodszor nem megy be. */
+    private fun lateEntry() {
+        val dao = rule.activity.app.db.dao()
+        val before = runBlocking { dao.activities().first() }.size
+        fun enter() {
+            tab("Edzés")
+            rule.onNodeWithText("Edzés beírása utólag").performScrollTo().performClick()
+            rule.onNodeWithText("Súlyzós edzés").performClick()
+            rule.onNodeWithText("Tegnap").performClick()
+            rule.onNodeWithText("Kezdés (pl. 18:30)").performTextInput("3:10")
+            rule.onNodeWithText("Idő (perc)").performTextInput("45")
+            rule.onNodeWithText("Mentés").performClick()
+        }
+        enter()
+        await { Player.finished.value != null }
+        rule.onNodeWithText("Most nem").performScrollTo().performClick()
+        assertEquals(before + 1, runBlocking { dao.activities().first() }.size)
+        rule.runOnUiThread { Player.finished.value = null }
+        enter()
+        repeat(10) { rule.waitForIdle(); Thread.sleep(20) }
+        shot("utolagos-beiras")
+        assertEquals(before + 1, runBlocking { dao.activities().first() }.size)
+        rule.onNodeWithText("Mégse").performClick()
+    }
+
     /** Rajzolt térképcsempék, hogy a teszt ne menjen hálózatra. */
     private fun fakeTiles() {
         Tiles.load = { _, _, x, y ->
@@ -197,12 +277,17 @@ class AppSmokeTest {
         val app = rule.activity.app
         tab("Edzés")
         rule.onNodeWithText(tile).performScrollTo().performClick()
+        if (sport == "indoor") {
+            rule.onNodeWithText("Csak indítás").performClick()
+            rule.onNodeWithText("Útvonal nélkül").performClick()
+            rule.onNodeWithText("Indítás").performScrollTo().performClick()
+        }
         val service = Robolectric.buildService(PlayerService::class.java).create().startCommand(0, 0)
         idle(600)
         rule.onNodeWithText("Nincs GPS", substring = true).assertDoesNotExist()
         shot("lejatszo-$sport")
         rule.onNodeWithText("Befejezés").performClick()
-        rule.onNodeWithText(label).performTextInput(distance)
+        rule.onNodeWithText(label).performTextReplacement(distance)
         shot("befejezes-$sport")
         rule.onNodeWithText("Mentés").performClick()
         service.destroy()
@@ -315,6 +400,9 @@ class AppSmokeTest {
         idle(10)
         rule.onNodeWithText("Pihenő").assertIsDisplayed()
         rule.onNodeWithText("1:20").assertIsDisplayed()
+        rule.onNodeWithText("+15 mp").performClick()
+        rule.onNodeWithText("1:35").assertIsDisplayed()
+        rule.onNodeWithText("−15 mp").performClick()
         shot("lejatszo-piheno")
         idle(81)
         rule.onNodeWithText("2/2. sorozat · 8 ism. × 60 kg").assertIsDisplayed()
@@ -329,6 +417,8 @@ class AppSmokeTest {
         rule.onNodeWithText("Mentés").performClick()
         service.destroy()   // a Robolectric nem állítja le magától a stopSelf() után
         await { Player.finished.value != null }
+        await { rule.onAllNodesWithText("Fekvenyomás: 8×60 kg, 8×60 kg (először)").fetchSemanticsNodes().isNotEmpty() }
+        shot("visszajelzes-erosites")
         rule.onNodeWithText("Most nem").performScrollTo().performClick()
 
         val dao = app.db.dao()
@@ -356,13 +446,19 @@ class AppSmokeTest {
         rule.onNodeWithText("Bezárás").performScrollTo().performClick()
         importedRun()
         assertEquals(400.0, withoutGps("Úszás", "swim", "400", "Táv (méter)").distanceM!!, 0.1)
-        assertEquals(5500.0, withoutGps("Beltéri bicikli", "indoor", "5,5", "Táv (km, nem kötelező)").distanceM!!, 0.1)
+        assertEquals(5500.0, withoutGps("Görgő", "indoor", "5,5", "Táv (km, becsült)").also { assertEquals(false, it.estimated) }.distanceM!!, 0.1)
+        rollerTour()
+        lateEntry()
         football()
         healthTab()
         tab("Naplóm")
         rule.onNodeWithText("Statisztika").performClick()
         rule.onNodeWithText("Edzettség és fáradtság").performScrollTo().assertIsDisplayed()
         shot("statisztika")
+        rule.onNodeWithText("Terhelés és regeneráció").performScrollTo()
+        shot("statisztika-terheles")
+        rule.onNodeWithText("Könnyű és intenzív idő (utolsó 4 hét)").performScrollTo()
+        shot("statisztika-sportok")
         rule.onNodeWithText("Edzettség (6 hetes átlag)", substring = true).performScrollTo()
         shot("statisztika-lent")
         val report = runBlocking { hu.edzes.ui.buildReport(app, 4) }

@@ -43,7 +43,12 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import hu.edzes.model.zoneFrom
+import kotlin.math.ceil
 import kotlin.math.roundToInt
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.drawscope.clipRect
+import hu.edzes.model.Tour
+import hu.edzes.model.kmText
 
 /** Zónaszínek, index = zóna (0 = Z1 alatt). */
 val ZONE_COLORS = listOf(Color(0xFF9E9E9E), Color(0xFF42A5F5), Color(0xFF66BB6A), Color(0xFFFFCA28), Color(0xFFFF7043), Color(0xFFE53935))
@@ -101,6 +106,33 @@ fun LineChart(
             points.forEachIndexed { i, (x, v) -> if (i == 0) path.moveTo(x * size.width, y(v.toDouble())) else path.lineTo(x * size.width, y(v.toDouble())) }
             drawPath(path, color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
+    }
+}
+
+/** A túra magassági metszete két pont között (méterben), a már megtett rész teli színnel, skálával. */
+@Composable
+fun ElevationProfile(tour: Tour, fromM: Double, toM: Double, atM: Double) {
+    val points = remember(tour, fromM, toM) { listOf(tour.at(fromM)) + tour.points.filter { it.m > fromM && it.m < toM } + tour.at(toM) }
+    val length = toM - fromM
+    val step = DECIMAL_STEPS.first { length / 1000 / it <= 5 }
+    val labels = generateSequence(ceil(fromM / 1000 / step - 1e-9) * step) { it + step }.takeWhile { it * 1000 <= toM + 1 }
+        .map { ((it * 1000 - fromM) / length).toFloat() to "${kmText(it * 1000).removeSuffix(",0")} km" }.toList()
+    val color = sportColor("indoor")
+    val line = MaterialTheme.colorScheme.onSurface
+    // Sík útvonalon se nézzen ki hegynek a pár méteres hullámzás.
+    val low = points.minOf { it.ele }
+    Plot(axis(low, maxOf(points.maxOf { it.ele }, low + 20), DECIMAL_STEPS.filter { it >= 5 }), { "${it.roundToInt()} m" }, labels, height = 72.dp) { y ->
+        fun x(m: Double) = ((m - fromM) / length * size.width).toFloat()
+        val area = Path().apply {
+            moveTo(0f, size.height)
+            points.forEach { lineTo(x(it.m), y(it.ele)) }
+            lineTo(size.width, size.height)
+            close()
+        }
+        val now = x(atM.coerceIn(fromM, toM))
+        drawPath(area, color.copy(alpha = 0.3f))
+        clipRect(right = now) { drawPath(area, color) }
+        drawLine(line, Offset(now, 0f), Offset(now, size.height), 2.dp.toPx())
     }
 }
 

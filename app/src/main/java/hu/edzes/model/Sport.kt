@@ -22,7 +22,8 @@ fun paceUnit(sport: String) = if (isRide(sport)) "km/h" else if (sport == "swim"
 
 fun sportGroup(sport: String) = if (isRide(sport)) "bike" else if (isCardio(sport)) sport else "gym"
 
-fun stravaType(sport: String) = when (sport) {
+/** virtual: görgős túra valódi útvonalon; a Strava ezt a kinti bringázástól külön kezeli. */
+fun stravaType(sport: String, virtual: Boolean = false) = if (virtual) "VirtualRide" else when (sport) {
     "run" -> "Run"; "bike", "indoor" -> "Ride"; "swim" -> "Swim"; "strength" -> "WeightTraining"
     "hiit" -> "HighIntensityIntervalTraining"; "walk" -> "Walk"; "football" -> "Soccer"; else -> "Workout"
 }

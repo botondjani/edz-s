@@ -26,7 +26,21 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import hu.edzes.dao
 import hu.edzes.data.Activity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import hu.edzes.model.easyShare
 import hu.edzes.model.formSeries
+import hu.edzes.model.kmText
+import hu.edzes.model.recoveryLines
+import hu.edzes.model.sportName
+import hu.edzes.model.sportTotals
 import hu.edzes.model.dayOfMs
 import hu.edzes.model.monday
 import hu.edzes.model.trainingLoad
@@ -47,6 +61,10 @@ private fun sportBucket(sport: String) = if (SPORTS.any { it.first == sport }) s
 fun StatsContent(activities: List<Activity>) {
     val ctx = LocalContext.current
     val maxHr = ctx.maxHr
+    val feedback by remember { ctx.dao.feedbacks() }.collectAsState(emptyList())
+    val difficulty = feedback.associate { it.activityId to it.difficulty }
+    fun load(a: Activity) = trainingLoad(a, maxHr, difficulty[a.id])
+    val health by HealthData.state.collectAsState()
     val today = LocalDate.now()
     val firstWeek = today.monday().minusWeeks(WEEKS - 1L)
     val byWeek = (0 until WEEKS).map { w -> activities.filter { dayOfMs(it.startMs).monday() == firstWeek.plusWeeks(w.toLong()) } }
@@ -57,8 +75,38 @@ fun StatsContent(activities: List<Activity>) {
     Section("Ez a hét")
     Text(
         "${week.size} edzés · ${fmtClock(week.sumOf { it.durationS }.toLong())} · " +
-            "futás ${fmtKm(week.filter { it.sport == "run" }.sumOf { it.distanceM ?: 0.0 })} · terhelés ${week.sumOf { trainingLoad(it, maxHr) }.toInt()}",
+            "futás ${fmtKm(week.filter { it.sport == "run" }.sumOf { it.distanceM ?: 0.0 })} · terhelés ${week.sumOf { load(it) }.toInt()}",
     )
+
+    // 180 napra visszamenőleg számolunk, hogy az edzettség görbéjének eleje ne nulláról induljon.
+    val days = 180
+    val daily = DoubleArray(days)
+    activities.forEach { a ->
+        val ago = ChronoUnit.DAYS.between(dayOfMs(a.startMs), today).toInt()
+        if (ago in 0 until days) daily[days - 1 - ago] += load(a)
+    }
+
+    Section("Terhelés és regeneráció")
+    Panel {
+        recoveryLines(daily.reversed(), health.health, today).forEachIndexed { i, line ->
+            Text(line, Modifier.padding(top = if (i == 0) 0.dp else 6.dp), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+
+    SportTable(activities, today)
+
+    val recent = activities.filter { dayOfMs(it.startMs) > today.minusDays(28) }
+    Section("Könnyű és intenzív idő (utolsó 4 hét)")
+    val easy = easyShare(recent, maxHr)
+    if (easy == null) Text("Még nincs hozzá elég pulzusadat.", style = MaterialTheme.typography.bodyMedium)
+    else {
+        Row(Modifier.padding(vertical = 6.dp).fillMaxWidth().height(16.dp).clip(CircleShape)) {
+            if (easy > 0) Box(Modifier.weight(easy.toFloat()).fillMaxHeight().background(ZONE_COLORS[2]))
+            if (easy < 100) Box(Modifier.weight(100f - easy).fillMaxHeight().background(ZONE_COLORS[4]))
+        }
+        Legend(listOf(ZONE_COLORS[2] to "Könnyű (Z1–Z2) $easy%", ZONE_COLORS[4] to "Intenzív (Z3–Z5) ${100 - easy}%"))
+        Text("Állóképességi edzésnél gyakori irányszám a nagyjából 80% könnyű. Az erősítés nincs benne.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+    }
 
     val colors = SPORTS.map { (s, _) -> sportColor(if (s == "gym") "strength" else s) }
     // Minden harmadik hét hétfője, az oszlopa alatt.
@@ -79,13 +127,6 @@ fun StatsContent(activities: List<Activity>) {
     Legend((1..5).map { ZONE_COLORS[it] to "Z$it" })
 
     Section("Edzettség és fáradtság")
-    // 180 napra visszamenőleg számolunk, hogy a görbe eleje ne nulláról induljon; az utolsó 12 hét látszik.
-    val days = 180
-    val daily = DoubleArray(days)
-    activities.forEach { a ->
-        val ago = ChronoUnit.DAYS.between(dayOfMs(a.startMs), today).toInt()
-        if (ago in 0 until days) daily[days - 1 - ago] += trainingLoad(a, maxHr)
-    }
     val form = formSeries(daily.toList()).takeLast(WEEKS * 7)
     val fitnessColor = MaterialTheme.colorScheme.primary
     val fatigueColor = sportColor("bike")
@@ -101,10 +142,37 @@ fun StatsContent(activities: List<Activity>) {
         Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium,
     )
     Text(
-        "A terhelés a zónákban töltött percek zónaszámmal súlyozva. Ha a fáradtság jóval az edzettség fölött van (erősen negatív forma), " +
+        "A terhelés a zónákban töltött percek zónaszámmal súlyozva, erősítésnél a percek az értékelt nehézséggel (1–5). Ha a fáradtság jóval az edzettség fölött van (erősen negatív forma), " +
             "ideje könnyebb napot tartani; verseny előtt a nulla körüli vagy enyhén pozitív forma az ideális.",
         Modifier.padding(bottom = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
     )
+}
+
+/** Sportonként az edzések száma, ideje, távja és emelkedése a választott időszakban. */
+@Composable
+private fun SportTable(activities: List<Activity>, today: LocalDate) {
+    var period by remember { mutableIntStateOf(0) }
+    Section("Sportonként")
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("4 hét", "12 hét", "Idén").forEachIndexed { i, label -> FilterChip(period == i, onClick = { period = i }, label = { Text(label) }) }
+    }
+    val from = when (period) { 0 -> today.minusDays(27); 1 -> today.minusDays(83); else -> today.withDayOfYear(1) }
+    val totals = sportTotals(activities.filter { dayOfMs(it.startMs) >= from })
+    if (totals.isEmpty()) Text("Ebben az időszakban nincs edzés.", style = MaterialTheme.typography.bodyMedium)
+    totals.forEach { t ->
+        Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            SportBadge(t.sport, 36.dp)
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(sportName(t.sport), style = MaterialTheme.typography.titleSmall)
+                Text("${t.count} edzés · ${fmtHours(t.durationS)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                if (t.distanceM > 0) Text("${kmText(t.distanceM)} km", style = MaterialTheme.typography.titleSmall)
+                val extra = listOfNotNull("↑ ${t.elevM.toInt()} m".takeIf { t.elevM >= 1 }, "ebből virtuális ${kmText(t.virtualM)} km".takeIf { t.virtualM > 0 })
+                if (extra.isNotEmpty()) Text(extra.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+            }
+        }
+    }
 }
 
 private val DATE = DateTimeFormatter.ofPattern("MMM d.", HU)

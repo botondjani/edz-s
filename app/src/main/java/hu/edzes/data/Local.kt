@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.core.content.edit
 import hu.edzes.model.HOME_STRENGTH
 import hu.edzes.model.Step
+import hu.edzes.model.Tour
 import hu.edzes.model.Workout
 import hu.edzes.prefs
 import hu.edzes.sync.TrackPoint
@@ -53,6 +54,26 @@ object Tracks {
     fun delete(ctx: Context, activityId: Long) { file(ctx, activityId).delete() }
 }
 
+/** Virtuális túrák a görgőhöz, túránként egy fájlban, a megtett távval együtt: több is futhat párhuzamosan. */
+object Tours {
+    private fun dir(ctx: Context) = File(ctx.filesDir, "tours").apply { mkdirs() }
+
+    fun all(ctx: Context): List<Tour> = dir(ctx).listFiles { f -> f.extension == "json" }.orEmpty().mapNotNull { load(ctx, it.nameWithoutExtension) }.sortedBy { it.name }
+    fun load(ctx: Context, id: String): Tour? = runCatching { Json.decodeFromString<Tour>(dir(ctx).resolve("$id.json").readText()) }.getOrNull()
+    fun save(ctx: Context, t: Tour) {
+        val tmp = dir(ctx).resolve("${t.id}.tmp")
+        tmp.writeText(Json.encodeToString(t))
+        tmp.renameTo(dir(ctx).resolve("${t.id}.json"))
+    }
+    fun delete(ctx: Context, id: String) { dir(ctx).resolve("$id.json").delete() }
+
+    /** Ennyit haladtunk; a végére érve a túra teljesítve, és legközelebb elölről indul. */
+    fun advance(ctx: Context, t: Tour, meters: Double) {
+        val done = t.doneM + meters
+        save(ctx, if (done >= t.lengthM - 1) t.copy(doneM = 0.0, finished = t.finished + 1) else t.copy(doneM = done))
+    }
+}
+
 /** A folyamatban lévő edzés állapota, amiből összeomlás vagy lemerülés után folytatható. */
 @Serializable
 data class Session(
@@ -60,6 +81,8 @@ data class Session(
     val steps: List<Step>, val index: Int, val stepMs: Long, val totalMs: Long, val stepDistM: Double, val stepStartMs: Long,
     val totalDistM: Double, val gps: Boolean, val log: List<SetLog>,
     val splits: List<Int>, val splitsMs: Long, val splitEnds: List<Long>,
+    val gearShift: Int = 0,             // görgőn: könnyebb / nehezebb az ajánlottnál
+    val estimated: Boolean = false,     // a táv becslés
 )
 
 /** Edzés közben 10 mp-enként lemezre írjuk az állapotot; a pontokat és a pulzusmintákat hozzáfűzzük. */
