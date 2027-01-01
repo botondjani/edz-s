@@ -90,30 +90,39 @@ fun pulseDrift(points: List<TrackPoint>): Double? {
     return ((beats(half..Long.MAX_VALUE) ?: return null) / (beats(from until half) ?: return null) - 1) * 100
 }
 
+/** now: az utolsó 7 nap, before: a megelőző hetek átlaga (null, ha nincs hozzá elég adat). */
+data class RecoveryRow(val label: String, val now: String, val before: String? = null)
+
+/** verdict: egy mondat arról, hogyan bírod; null, amíg nincs mihez mérni. */
+class Recovery(val rows: List<RecoveryRow>, val verdict: String?)
+
 /** Terhelés és regeneráció egymás mellett: az utolsó 7 nap a megelőző hetekhez képest. load: terhelés napra visszamenőleg (0 = ma). */
-fun recoveryLines(load: List<Double>, health: Health?, today: LocalDate): List<String> {
+fun recovery(load: List<Double>, health: Health?, today: LocalDate): Recovery {
     val week = load.take(7).sum()
     val usual = load.drop(7).take(28).sum() / 4
-    val out = mutableListOf<String>()
     // Csak akkor hasonlítunk, ha mind a négy megelőző hétről van adat.
     val jump = if (usual < 20 || load.drop(28).take(7).sum() == 0.0) null else ((week / usual - 1) * 100).roundToInt()
-    out += "Terhelés: ${week.roundToInt()} az elmúlt 7 napban" + if (jump == null) "." else ", a megelőző négy hét átlaga ${usual.roundToInt()} (${if (jump >= 0) "+" else "−"}${Math.abs(jump)}%)."
     fun split(values: List<Pair<LocalDate, Double>>): Pair<Double, Double?>? {
         val (recent, before) = values.partition { it.first > today.minusDays(7) }
         return if (recent.size < 3) null else recent.map { it.second }.average() to before.takeIf { it.size >= 7 }?.map { it.second }?.average()
     }
-    fun hours(h: Double) = (h * 60).roundToInt().let { "${it / 60} ó ${it % 60} p" }
+    fun row(label: String, v: Pair<Double, Double?>?, format: (Double) -> String) = v?.let { (now, before) -> RecoveryRow(label, format(now), before?.let(format)) }
     val sleep = health?.nights?.let { n -> split(n.map { it.day to it.asleepS / 3600.0 }) }
     val score = health?.nights?.let { n -> split(n.mapNotNull { x -> x.score?.let { x.day to it.toDouble() } }) }
-    sleep?.let { (now, before) -> out += "Alvás: átlag ${hours(now)}" + (score?.let { ", pontszám ${it.first.roundToInt()}" } ?: "") + (before?.let { " (előtte ${hours(it)})." } ?: ".") }
     val hrv = health?.vitals?.get(Vital.HRV)?.let { r -> split(r.map { it.day to it.value }) }
-    hrv?.let { (now, before) -> out += "HRV: átlag ${now.roundToInt()} ms" + (before?.let { " (előtte ${it.roundToInt()} ms)." } ?: ".") }
     val tired = listOf(sleep?.second?.let { sleep.first < it - 0.5 }, hrv?.second?.let { hrv.first < it * 0.9 }).count { it == true }
-    if (jump != null && (sleep != null || hrv != null)) out += when {
-        jump >= 30 && tired > 0 -> "Többet terheltél a szokásosnál, és gyengébben regenerálódsz. Érdemes könnyebb napokat tenni a hétbe."
-        jump >= 30 -> "Többet terheltél a szokásosnál, a regenerációd egyelőre bírja."
-        tired == 2 -> "A terhelésed nem nőtt, mégis gyengébben regenerálódsz. Figyelj az alvásra."
-        else -> "A terhelés és a regeneráció egyensúlyban van."
-    }
-    return out
+    return Recovery(
+        listOfNotNull(
+            RecoveryRow("Terhelés", "${week.roundToInt()}", jump?.let { "${usual.roundToInt()}" }),
+            row("Alvás", sleep) { h -> (h * 60).roundToInt().let { "${it / 60} ó ${it % 60} p" } },
+            row("Alváspont", score) { "${it.roundToInt()}" },
+            row("HRV", hrv) { "${it.roundToInt()} ms" },
+        ),
+        if (jump == null || (sleep == null && hrv == null)) null else when {
+            jump >= 30 && tired > 0 -> "Többet terheltél a szokásosnál, és gyengébben regenerálódsz. Érdemes könnyebb napokat tenni a hétbe."
+            jump >= 30 -> "Többet terheltél a szokásosnál, a regenerációd egyelőre bírja."
+            tired == 2 -> "A terhelésed nem nőtt, mégis gyengébben regenerálódsz. Figyelj az alvásra."
+            else -> "A terhelés és a regeneráció egyensúlyban van."
+        },
+    )
 }

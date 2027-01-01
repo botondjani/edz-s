@@ -104,6 +104,7 @@ data class PlayerState(
     val speedKmh: Double? = null,    // görgőn a becsült sebesség
     val tour: Tour? = null,          // görgőn a virtuális túra…
     val tourM: Double = 0.0,         // …és hol tartunk rajta
+    val startsInS: Int? = null,      // indulás előtti visszaszámlálás; null = már megy az edzés
 )
 
 /** A futó edzés elérése a felületről. Minden hívás a fő szálon történik. */
@@ -123,6 +124,8 @@ object Player {
         ContextCompat.startForegroundService(ctx, Intent(ctx, PlayerService::class.java))
     }
 
+    /** Nem várja ki az indulás előtti visszaszámlálást. */
+    fun startNow() = service?.startNow()
     fun next() = service?.apply { handle(engine.next()) }
     fun prev() = service?.apply { handle(engine.prev()) }
     fun togglePause() = service?.apply { engine.paused = !engine.paused; publish() }
@@ -152,6 +155,7 @@ class PlayerService : Service() {
     private var plannedId: Long? = null
     private var startWallMs = 0L
     private var lastTick = 0L
+    private var waitMs = 0L          // ennyi van még az indulásig
     private val handler = Handler(Looper.getMainLooper())
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -267,9 +271,41 @@ class PlayerService : Service() {
         return drift(zoneNow(), targetZone(t), pace(), targetPace(t).takeIf { workout.sport != "bike" })
     }
 
+    /** Az indulás előtti másodpercek: az óra még nem megy, de a GPS és a pulzusmérő már kapcsolódik. */
+    private fun countdown(dtMs: Long) {
+        val before = secondsToStart()
+        waitMs -= dtMs
+        if (waitMs <= 0) return begin()
+        if (secondsToStart() == before) return
+        if (secondsToStart()!! <= 3) signal(long = false)
+        publish()
+    }
+
+    private fun secondsToStart() = if (waitMs > 0) ((waitMs + 999) / 1000).toInt() else null
+
+    fun startNow() { if (waitMs > 0) begin() }
+
+    /** Vége a visszaszámlálásnak: innen számít az edzés. */
+    private fun begin() {
+        waitMs = 0
+        lastTick = SystemClock.elapsedRealtime()
+        startWallMs = System.currentTimeMillis()
+        stepStartMs = startWallMs
+        engine.paused = false
+        signal(long = true)
+        engine.current?.let(::announce) ?: say("Indul az edzés")
+        publish()
+    }
+
     private val ticker = object : Runnable {
         override fun run() {
             val now = SystemClock.elapsedRealtime()
+            if (waitMs > 0) {
+                countdown(now - lastTick)
+                lastTick = now
+                handler.postDelayed(this, 200)
+                return
+            }
             if (heartRate != null && now - heartRateAtMs > 15_000) {
                 heartRate = null
                 if (!hrLostSaid) { hrLostSaid = true; say("Elveszett a pulzus, a felvétel megy tovább", flush = false) }
@@ -300,7 +336,7 @@ class PlayerService : Service() {
     }
 
     private val locationListener = LocationListener { fix ->
-        if (engine.paused) { lastFix = null; return@LocationListener }
+        if (engine.paused || waitMs > 0) { lastFix = null; return@LocationListener }
         if (fix.accuracy > 20) return@LocationListener
         val prev = lastFix
         val d = prev?.distanceTo(fix) ?: 0f
@@ -351,6 +387,7 @@ class PlayerService : Service() {
         startWallMs = old?.startMs ?: System.currentTimeMillis()
         stepStartMs = old?.stepStartMs ?: startWallMs
         lastTick = SystemClock.elapsedRealtime()
+        waitMs = if (old == null) START_DELAY_MS else 0
         Player.service = this
 
         gearBase = prefs.getInt("gear_base", 0)
@@ -383,7 +420,7 @@ class PlayerService : Service() {
         if (liveHr) hrMonitor = HeartRateMonitor(this, onStatus = { hrStatus = it; publish() }) { bpm ->
             heartRate = bpm
             heartRateAtMs = SystemClock.elapsedRealtime()
-            if (!engine.paused) hrSamples += System.currentTimeMillis() to bpm
+            if (!engine.paused && waitMs <= 0) hrSamples += System.currentTimeMillis() to bpm
         }.also { it.start() }
 
         wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "edzes:player")
@@ -399,7 +436,7 @@ class PlayerService : Service() {
                     @Deprecated("Deprecated in Java") override fun onError(id: String?) = spoken()
                 })
                 ttsReady = tts?.setLanguage(Locale.forLanguageTag("hu-HU")) != TextToSpeech.LANG_NOT_SUPPORTED
-                engine.current?.let(::announce)
+                if (waitMs <= 0) engine.current?.let(::announce)
             }
         }
         handler.post(ticker)
@@ -450,7 +487,7 @@ class PlayerService : Service() {
             engine.stepMs, engine.totalMs, engine.stepDistM, engine.paused, gps,
             totalDistM, pace(), heartRate, engine.remainingMs()?.let { (it + 999) / 1000 },
             zoneNow(), targetZone(target()), targetPace(target()), driftNow(), hrStatus, splits.times.toList(), splits.splitM,
-            gear(), speedMs?.takeIf { roller }?.let { it * 3.6 }, tour, tourM(),
+            gear(), speedMs?.takeIf { roller }?.let { it * 3.6 }, tour, tourM(), secondsToStart(),
         )
         if (shownStep != engine.index) {
             shownStep = engine.index
@@ -564,6 +601,7 @@ class PlayerService : Service() {
         const val SPLIT = "Kilométer"
         private val VOICE = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+        private const val START_DELAY_MS = 5000L
         private const val HR_SAY_MS = 150_000L
         private const val DRINK_MS = 15 * 60_000L
         const val EASIER = "hu.edzes.EASIER"

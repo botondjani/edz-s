@@ -5,8 +5,10 @@ Személyes, offline-first Android edzésapp. Nincs saját szerver: minden adat a
 - **Edzésterv**: az Életem táblázatból érkezik, amit Claude ír és te hagysz jóvá; az eredmény oda megy vissza.
   Formátum: [`docs/edzesterv.md`](docs/edzesterv.md).
 - **Négy fül**: a *Ma* a mai edzést, a mai alvást és életjeleket, a hetet, a következő és a legutóbbi edzést mutatja; az *Edzések*
-  az indítást, a lapozható heti tervet és a korábbi edzéseket; a *Statisztika* a trendeket; az *Egészség* az alvást és az életjeleket.
-- **Edzés indítása** (Edzések fül): Futás / Kerékpár élő idővel, távval, tempóval és pulzussal, GPS-szel rögzítve; Úszás idővel, a táv a végén írható be;
+  egymás alatt az indítást, a lapozható heti tervet és a korábbi edzéseket; a *Statisztika* a trendeket; az *Egészség* az alvást és
+  az életjeleket. Az utóbbi kettőn elöl a lényeg áll szövegben és nagy számokkal, a diagramok és a magyarázat koppintásra nyílnak.
+- **Edzés indítása** (Edzések fül): a futás, a bringa és az úszás egy koppintás, a többi a „Más edzés” alatt nyílik le. Indítás után öt
+  másodperc visszaszámlálás van (átugorható). Futás / Kerékpár élő idővel, távval, tempóval és pulzussal, GPS-szel rögzítve; Úszás idővel, a táv a végén írható be;
   bármelyik sport utólag is beírható;
   Foci GPS-szel, utána hőtérképpel; két beépített otthoni erősítő edzés;
   Súlyzós edzés sorozatnaplóval és pihenő-visszaszámlálóval; Intervall-szerkesztő (bemelegítés, N × munka idő vagy táv
@@ -16,7 +18,8 @@ Személyes, offline-first Android edzésapp. Nincs saját szerver: minden adat a
 - **Görgő** (mechanikus, hat fokozat, mérés nélkül): könnyű tekerés időre vagy távra, 4×4 intervall vagy csak indítás. Az app
   a célzónához és a terephez fokozatot ajánl, a pulzus eltérésekor arrébb lép, és az edzés utáni értékelésből tanul. A táv és
   a sebesség becslés a pulzusból (anélkül a fokozatból). Virtuális túra: GPX-fájlból vagy egy korábbi edzés útvonalából,
-  térképpel és magassági metszettel; több túra is futhat, mindegyik onnan folytatódik, ahol abbamaradt. Videó mellé kis lebegő
+  térképpel és magassági metszettel. Négy kész útvonal van benne (Tihany, Velencei-tó, János-hegy, Alpe d'Huez; útvonal: brouter.de,
+  adat: © OpenStreetMap-közreműködők, ODbL). Több túra is futhat, mindegyik onnan folytatódik, ahol abbamaradt. Videó mellé kis lebegő
   ablak (kép a képben). A Stravára virtuális tekerésként (`VirtualRide`) megy, ha azt nem fogadja el, beltériként.
 - **Élő pulzus**: Bluetooth LE pulzusszolgáltatásból (mellkaspánt, vagy pulzust megosztó karkötő). Fitbit Airnél a
   Google Health appban: Kapcsolatok → eszköz → Share heart rate → Get started. Beállítások → „Pulzusmérő próba”

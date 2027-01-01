@@ -25,7 +25,7 @@ fun PipContent(state: PlayerState) = Surface(Modifier.fillMaxSize(), color = Mat
     Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.SpaceEvenly) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (state.paused) "Szünetel" else step?.title ?: state.workout.title, Modifier.weight(1f).padding(end = 6.dp),
+                if (state.startsInS != null) "Indulás" else if (state.paused) "Szünetel" else step?.title ?: state.workout.title, Modifier.weight(1f).padding(end = 6.dp),
                 style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Text(stepClock(state), style = numberStyle(24), maxLines = 1)
@@ -47,6 +47,7 @@ fun PipContent(state: PlayerState) = Surface(Modifier.fillMaxSize(), color = Mat
 fun stepClock(state: PlayerState): String {
     val step = state.step
     return when {
+        state.startsInS != null -> "${state.startsInS}"
         step?.durationS != null -> fmtClock((step.durationS * 1000L - state.stepMs + 999) / 1000)
         step?.distanceM != null -> "${kmText((step.distanceM - state.stepDistM).coerceAtLeast(0.0))} km"
         else -> fmtClock(state.totalMs / 1000)

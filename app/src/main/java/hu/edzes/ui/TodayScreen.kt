@@ -329,9 +329,9 @@ fun WeekPanel(planned: List<Planned>, activities: List<Activity>, today: LocalDa
 fun RowScope.QuickStart(sport: String, label: String, onClick: () -> Unit) = Surface(
     onClick, Modifier.weight(1f), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer,
 ) {
-    Column(Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        SportBadge(sport, 40.dp)
-        Text(label, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+    Column(Modifier.padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        SportBadge(sport, 48.dp)
+        Text(label, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1)
     }
 }
 

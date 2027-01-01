@@ -71,7 +71,7 @@ fun RollerScreen(request: RollerRequest, onClose: () -> Unit) {
     var tourId by remember { mutableStateOf(ctx.prefs.getString("last_tour", null)) }
     var fromRide by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { tours = withContext(Dispatchers.IO) { Tours.all(ctx) } }
+    LaunchedEffect(Unit) { tours = withContext(Dispatchers.IO) { Tours.addSamples(ctx); Tours.all(ctx) } }
     val tour = tours.firstOrNull { it.id == tourId }
 
     fun add(make: suspend () -> Tour?) = scope.launch {
@@ -90,49 +90,56 @@ fun RollerScreen(request: RollerRequest, onClose: () -> Unit) {
         }
     }
 
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { Title("Görgőzés") }
-            IconButton(onClick = onClose) { Icon(Icons.Default.Close, "Bezárás") }
-        }
-        val planned = request.workout
-        val goal = amount.toIntOrNull()?.takeIf { it in 1..500 }
-        if (planned != null) Panel {
-            Text(planned.title, style = MaterialTheme.typography.titleLarge)
-            planned.summary().forEach { Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium) }
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RideKind.entries.forEach { k -> FilterChip(kind == k, onClick = { kind = k }, label = { Text(k.label, maxLines = 1) }) }
+    val planned = request.workout
+    val goal = amount.toIntOrNull()?.takeIf { it in 1..500 }
+    Column {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Title("Görgőzés") }
+                IconButton(onClick = onClose) { Icon(Icons.Default.Close, "Bezárás") }
             }
-            if (kind == RideKind.EASY) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NumberField(if (byDistance) "Cél (km)" else "Cél (perc)", amount, Modifier.weight(1f)) { amount = it }
-                FilterChip(!byDistance, onClick = { if (byDistance) amount = "45"; byDistance = false }, label = { Text("idő") })
-                FilterChip(byDistance, onClick = { if (!byDistance) amount = "20"; byDistance = true }, label = { Text("táv") })
+            if (planned != null) Panel {
+                Text(planned.title, style = MaterialTheme.typography.titleLarge)
+                planned.summary().forEach { Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium) }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RideKind.entries.forEach { k -> FilterChip(kind == k, onClick = { kind = k }, label = { Text(k.label, maxLines = 1) }) }
+                }
+                if (kind == RideKind.EASY) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NumberField(if (byDistance) "Cél (km)" else "Cél (perc)", amount, Modifier.weight(1f)) { amount = it }
+                    FilterChip(!byDistance, onClick = { if (byDistance) amount = "45"; byDistance = false }, label = { Text("idő") })
+                    FilterChip(byDistance, onClick = { if (!byDistance) amount = "20"; byDistance = true }, label = { Text("táv") })
+                }
+                if (kind != RideKind.FREE) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Bemelegítéssel és levezetéssel (5-5 perc)", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    Switch(warm, { warm = it })
+                }
             }
-            if (kind != RideKind.FREE) Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Bemelegítéssel és levezetéssel (5-5 perc)", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                Switch(warm, { warm = it })
-            }
-        }
 
-        Section("Útvonal")
-        TourRow("Útvonal nélkül", "Csak az edzés, térkép nélkül", tour == null, onDelete = null) { tourId = null }
-        tours.forEach { t ->
-            TourRow(t.name, "${t.progress()} · ${t.gain().roundToInt()} m emelkedés", t == tour, onDelete = {
-                Tours.delete(ctx, t.id)
-                tours = tours - t
-            }) { tourId = t.id }
-        }
-        Row {
-            TextButton(enabled = !busy, onClick = { gpx.launch(arrayOf("*/*")) }) { Text("GPX-fájl betöltése") }
-            TextButton(enabled = !busy, onClick = { fromRide = !fromRide }) { Text(if (busy) "Betöltés…" else "Korábbi edzésből") }
-        }
-        if (fromRide) PastRoutes { a -> add { buildTour(UUID.randomUUID().toString(), a.title, routeOf(ctx, a)) } }
-        tour?.let {
-            RouteMap(remember(it) { it.points.map { p -> p.lat to p.lon } }, sportColor("indoor"), marker = it.at(it.doneM).let { p -> p.lat to p.lon })
-            ElevationProfile(it, 0.0, it.lengthM, it.doneM)
-        }
+            Section("Útvonal")
+            TourRow("Útvonal nélkül", "Csak az edzés, térkép nélkül", tour == null, onDelete = null) { tourId = null }
+            tours.forEach { t ->
+                TourRow(t.name, "${t.progress()} · ${t.gain().roundToInt()} m emelkedés", t == tour, onDelete = {
+                    Tours.delete(ctx, t.id)
+                    tours = tours - t
+                }) { tourId = t.id }
+            }
+            Row {
+                TextButton(enabled = !busy, onClick = { gpx.launch(arrayOf("*/*")) }) { Text("GPX-fájl betöltése") }
+                TextButton(enabled = !busy, onClick = { fromRide = !fromRide }) { Text(if (busy) "Betöltés…" else "Korábbi edzésből") }
+            }
+            if (fromRide) PastRoutes { a -> add { buildTour(UUID.randomUUID().toString(), a.title, routeOf(ctx, a)) } }
+            tour?.let {
+                RouteMap(remember(it) { it.points.map { p -> p.lat to p.lon } }, sportColor("indoor"), marker = it.at(it.doneM).let { p -> p.lat to p.lon })
+                ElevationProfile(it, 0.0, it.lengthM, it.doneM)
+            }
 
+            Text(
+                "A görgő nem mér semmit, ezért a táv és a sebesség becslés: élő pulzusból, anélkül a fokozatból, emelkedőn lassabban." +
+                    when (val b = ctx.prefs.getInt("gear_base", 0)) { 0 -> ""; else -> " Az értékeléseid alapján az ajánlott fokozat most ${if (Math.abs(b) == 1) "eggyel" else "kettővel"} ${if (b < 0) "könnyebb" else "nehezebb"} az alapnál." },
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
+            )
+        }
         Button(
             enabled = planned != null || kind != RideKind.EASY || goal != null,
             onClick = {
@@ -140,13 +147,8 @@ fun RollerScreen(request: RollerRequest, onClose: () -> Unit) {
                 onClose()
                 start(planned?.copy(sport = "indoor", tour = tour?.id) ?: rollerWorkout(kind, goal ?: 0, byDistance, warm, tour), request.plannedId)
             },
-            modifier = Modifier.padding(top = 8.dp).fillMaxWidth().height(56.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth().height(56.dp),
         ) { Text("Indítás", style = MaterialTheme.typography.titleMedium) }
-        Text(
-            "A görgő nem mér semmit, ezért a táv és a sebesség becslés: élő pulzusból, anélkül a fokozatból, emelkedőn lassabban." +
-                when (val b = ctx.prefs.getInt("gear_base", 0)) { 0 -> ""; else -> " Az értékeléseid alapján az ajánlott fokozat most ${if (Math.abs(b) == 1) "eggyel" else "kettővel"} ${if (b < 0) "könnyebb" else "nehezebb"} az alapnál." },
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
-        )
     }
 }
 

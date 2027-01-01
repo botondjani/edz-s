@@ -24,6 +24,10 @@ Személyes Android edzőapp (Kotlin, Compose, Room, Health Connect, `hu.edzes`).
 
 ## Döntések, amiket ne vonj vissza
 - Négy fül: Ma, Edzések, Statisztika, Egészség. Naptár, programok és importálás nem kell.
+- Az Edzések fül egyetlen oldal: indítás, terv, alatta a korábbi edzések. Elöl futás, bringa, úszás, a többi legördülőben.
+- Indítás után 5 mp visszaszámlálás. Félbeszakadt edzés folytatásakor nincs.
+- Az olvashatóság és a használhatóság ugyanolyan fontos, mint a funkció: kártyánként egy kérdés, elöl nagy szám és egy rövid mondat,
+  a diagram és a magyarázat koppintásra nyílik; 12 sp-nél kisebb betű nincs.
 - A terv csak jóváhagyás után változik. Könnyebb napot csak két mai jelnél javasol az app.
 - Hangbemondás csak váltásnál és eltérésnél, közben a zene halkul.
 - Diagram mindig beosztással. Az edzés fő adatai mindig felül, rögzítve látszanak.

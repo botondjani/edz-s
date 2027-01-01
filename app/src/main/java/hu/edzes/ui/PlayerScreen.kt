@@ -76,8 +76,28 @@ import kotlin.math.roundToInt
 private fun num(d: Double) = if (d % 1.0 == 0.0) d.toInt().toString() else d.toString()
 private fun String.toKg() = replace(',', '.').toDoubleOrNull()
 
+/** Öt másodperc az indulásig: elég eltenni a telefont, de át is ugorható. */
+@Composable
+private fun CountdownScreen(state: PlayerState) {
+    BackHandler { Player.finish(save = false) }
+    Surface(Modifier.fillMaxSize(), color = sportColor(state.workout.sport).copy(alpha = 0.16f).compositeOver(MaterialTheme.colorScheme.background)) {
+        Column(Modifier.safeDrawingPadding().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Spacer(Modifier.weight(1f))
+            SportBadge(state.workout.sport, 72.dp)
+            Text(state.workout.title, Modifier.padding(top = 16.dp), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+            state.step?.let { Text("Kezdés: " + "${it.title} ${it.info}".trim(), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center) }
+            BigNumber("${state.startsInS}")
+            Text("másodperc múlva indul", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.weight(1f))
+            Button(onClick = { Player.startNow() }, Modifier.fillMaxWidth().height(56.dp)) { Text("Indítás most", style = MaterialTheme.typography.titleMedium) }
+            TextButton(onClick = { Player.finish(save = false) }, Modifier.padding(top = 8.dp)) { Text("Mégse") }
+        }
+    }
+}
+
 @Composable
 fun PlayerScreen(state: PlayerState) {
+    if (state.startsInS != null) return CountdownScreen(state)
     val view = LocalView.current
     DisposableEffect(Unit) {
         view.keepScreenOn = true

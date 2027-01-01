@@ -25,7 +25,9 @@ import hu.edzes.model.gearName
 import hu.edzes.model.isEasy
 import hu.edzes.model.parseGpx
 import hu.edzes.model.pulseDrift
-import hu.edzes.model.recoveryLines
+import hu.edzes.model.Form
+import hu.edzes.model.RecoveryRow
+import hu.edzes.model.recovery
 import hu.edzes.model.rideSpeed
 import hu.edzes.model.rollerWorkout
 import hu.edzes.model.sportTotals
@@ -43,8 +45,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.roundToInt
 
 class RollerTest {
     private val today = LocalDate.of(2026, 10, 14)   // szerda
@@ -197,11 +201,24 @@ class RollerTest {
     @Test fun `terheles es regeneracio`() {
         fun nights(last: Int) = (0L..20L).map { ago -> ms(today.minusDays(ago), 7).let { Night(it - (if (ago < 7) last else 480) * 60_000L, it, emptyList()) } }
         fun load(now: Double) = List(7) { now } + List(28) { 40.0 }
-        val bad = recoveryLines(load(60.0), Health(nights(400), emptyMap()), today)
-        assertEquals("Terhelés: 420 az elmúlt 7 napban, a megelőző négy hét átlaga 280 (+50%).", bad[0])
-        assertEquals("Alvás: átlag 6 ó 40 p (előtte 8 ó 0 p).", bad[1])
-        assertTrue(bad.last(), "könnyebb napokat" in bad.last())
-        assertTrue("egyensúlyban" in recoveryLines(load(40.0), Health(nights(480), emptyMap()), today).last())
-        assertEquals(listOf("Terhelés: 420 az elmúlt 7 napban."), recoveryLines(List(7) { 60.0 }, null, today))   // kevés adatból nem ítélünk
+        val bad = recovery(load(60.0), Health(nights(400), emptyMap()), today)
+        assertEquals(listOf(RecoveryRow("Terhelés", "420", "280"), RecoveryRow("Alvás", "6 ó 40 p", "8 ó 0 p")), bad.rows)
+        assertTrue(bad.verdict, "könnyebb napokat" in bad.verdict!!)
+        assertTrue("egyensúlyban" in recovery(load(40.0), Health(nights(480), emptyMap()), today).verdict!!)
+        val few = recovery(List(7) { 60.0 }, null, today)   // kevés adatból nem ítélünk
+        assertEquals(listOf(RecoveryRow("Terhelés", "420")) to null, few.rows to few.verdict)
+    }
+
+    @Test fun `forma egy szoban`() {
+        fun label(fitness: Double, fatigue: Double) = Form(fitness, fatigue).label.first
+        assertEquals(listOf("Fáradt", "Épülsz", "Egyensúlyban", "Pihent"), listOf(label(50.0, 70.0), label(50.0, 60.0), label(50.0, 50.0), label(50.0, 40.0)))
+    }
+
+    @Test fun `beepitett utvonalak`() {
+        val tours = File("src/main/assets/tours").listFiles()!!.sorted().map { f -> f.inputStream().use { parseGpx(it) }.let { (name, points) -> buildTour(f.name, name!!, points)!! } }
+        assertEquals(listOf("Alpe d'Huez, hegyi befutó", "Budapest, János-hegy", "Tihany, félsziget kör", "Velencei-tó kör"), tours.map { it.name })
+        assertEquals(listOf(15, 9, 17, 29), tours.map { (it.lengthM / 1000).roundToInt() })
+        assertTrue("${tours[0].gain()}", tours[0].gain() in 1000.0..1200.0)
+        assertTrue(tours[0].climbs.isNotEmpty())
     }
 }

@@ -6,20 +6,19 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -29,12 +28,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import hu.edzes.UiState
-import hu.edzes.data.Activity
-import hu.edzes.data.Planned
 import hu.edzes.data.Templates
 import hu.edzes.model.Workout
 import hu.edzes.model.monday
@@ -47,31 +45,69 @@ import java.time.format.DateTimeFormatter
 
 private val MONTH = DateTimeFormatter.ofPattern("yyyy. LLLL", HU)
 
-/** Minden edzés egy helyen: ami jön (indítás, a hét terve), és ami megvolt. */
+/** Minden edzés egy oldalon, egymás alatt: indítás, a hét terve, majd ami már megvolt. */
 @Composable
 fun TrainingScreen() {
+    val ctx = LocalContext.current
     val (planned, activities) = rememberData()
-    var past by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Title("Edzések")
-        Row(Modifier.padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(!past, onClick = { past = false }, label = { Text("Indítás és terv") })
-            FilterChip(past, onClick = { past = true }, label = { Text("Korábbi edzések") })
-        }
-        if (past) PastActivities(activities) else StartAndPlan(planned, activities)
-    }
-}
-
-@Composable
-private fun PastActivities(activities: List<Activity>) {
+    val start = rememberStarter()
+    val today = LocalDate.now()
+    var week by rememberSaveable { mutableIntStateOf(0) }   // 0 = ez a hét, 1 = jövő hét…
+    var more by rememberSaveable { mutableStateOf(false) }
+    var intervalDialog by remember { mutableStateOf(false) }
+    var templates by remember { mutableStateOf(Templates.load(ctx)) }
     var open by remember { mutableStateOf<Long?>(null) }
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+    val monday = today.plusWeeks(week.toLong()).monday()
+    // Ami megvolt, az lejjebb, a korábbi edzések közt látszik; itt a hét még mérés nélküli tervei vannak.
+    val plans = planned.filter { LocalDate.ofEpochDay(it.date).monday() == monday && it.activityId == null }
+
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+        item { Title("Edzések") }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Edzés indítása most", style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    QuickStart("run", "Futás") { start(Workout(sportName("run"), "run"), null) }
+                    QuickStart("bike", "Bringa") { start(Workout(sportName("bike"), "bike"), null) }
+                    QuickStart("swim", "Úszás") { start(Workout(sportName("swim"), "swim"), null) }
+                }
+                Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
+                    Column {
+                        Surface({ more = !more }, color = Color.Transparent) {
+                            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Más edzés", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                                Icon(if (more) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, if (more) "Bezárás" else "Lenyitás")
+                            }
+                        }
+                        if (more) {
+                            StartRow("indoor", "Görgő") { UiState.roller = RollerRequest() }
+                            StartRow("strength", "Súlyzós") { start(Workout("Súlyzós edzés", "strength"), null) }
+                            StartRow("football", "Foci") { start(Workout(sportName("football"), "football"), null) }
+                            StartRow("hiit", "Intervall") { intervalDialog = true }
+                            if (templates.isNotEmpty()) MenuLabel("Mentett edzések")
+                            templates.forEach { t ->
+                                // Erősítésnél a gyakorlatok neve elég, a teljes leírás túl hosszú lenne ide.
+                                val exercises = t.steps().mapNotNull { it.exercise }.distinct()
+                                StartRow(t.sport, t.title, exercises.ifEmpty { t.summary() }.joinToString(", "), onDelete = { templates = templates - t; Templates.save(ctx, templates) }) { start(t, null) }
+                            }
+                            MenuLabel("Már megvolt")
+                            StartRow("other", "Edzés beírása utólag") { UiState.entry = true }
+                        }
+                    }
+                }
+            }
+        }
+
+        item { WeekPanel(planned, activities, today, week) { week = it } }
+        items(plans, key = { "terv${it.id}" }) { PlannedCard(it, start, showDate = true) }
+
+        item { Text("Korábbi edzések", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleLarge) }
         if (activities.isEmpty()) item {
-            Text("Még nincs edzés. Az órával mért edzések a Health Connectből, a többi a Stravából érkezik.")
+            Text("Még nincs edzés. Az órával mért edzések a Health Connectből, a többi a Stravából érkezik.", style = MaterialTheme.typography.bodyMedium)
         }
         activities.groupBy { YearMonth.from(dayOf(it.startMs)) }.forEach { (month, list) ->
             item(key = month.toString()) {
-                Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.Bottom) {
+                Row(verticalAlignment = Alignment.Bottom) {
                     Text(month.format(MONTH).replaceFirstChar { it.uppercase() }, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     Text("${list.size} edzés, ${fmtHours(list.sumOf { it.durationS })}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
                 }
@@ -79,57 +115,27 @@ private fun PastActivities(activities: List<Activity>) {
             items(list, key = { it.id }) { a -> ActivityCard(a) { open = a.id } }
         }
     }
+
     activities.firstOrNull { it.id == open }?.let { ActivityDialog(it) { open = null } }
-}
-
-@Composable
-private fun StartAndPlan(planned: List<Planned>, activities: List<Activity>) {
-    val ctx = LocalContext.current
-    val start = rememberStarter()
-    val today = LocalDate.now()
-    var intervalDialog by remember { mutableStateOf(false) }
-    var week by rememberSaveable { mutableIntStateOf(0) }   // 0 = ez a hét, 1 = jövő hét…
-    var templates by remember { mutableStateOf(Templates.load(ctx)) }
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Section("Edzés indítása most")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            QuickStart("run", "Futás") { start(Workout(sportName("run"), "run"), null) }
-            QuickStart("bike", "Bringa") { start(Workout(sportName("bike"), "bike"), null) }
-            QuickStart("indoor", "Görgő") { UiState.roller = RollerRequest() }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            QuickStart("swim", "Úszás") { start(Workout(sportName("swim"), "swim"), null) }
-            QuickStart("strength", "Súlyzós") { start(Workout("Súlyzós edzés", "strength"), null) }
-            QuickStart("football", "Foci") { start(Workout(sportName("football"), "football"), null) }
-            QuickStart("hiit", "Intervall") { intervalDialog = true }
-        }
-
-        TextButton(onClick = { UiState.entry = true }) { Text("Edzés beírása utólag") }
-
-        WeekPanel(planned, activities, today, week) { week = it }
-        // Ami megvolt, az a Korábbi edzések közt látszik; itt a hét még mérés nélküli tervei vannak.
-        val monday = today.plusWeeks(week.toLong()).monday()
-        planned.filter { LocalDate.ofEpochDay(it.date).monday() == monday && it.activityId == null }.forEach { PlannedCard(it, start, showDate = true) }
-
-        if (templates.isNotEmpty()) Section("Mentett edzések")
-        templates.forEach { t ->
-            Surface(onClick = { start(t, null) }, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
-                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SportBadge(t.sport)
-                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text(t.title, style = MaterialTheme.typography.titleMedium)
-                        // Erősítésnél a gyakorlatok neve elég, a teljes leírás túl hosszú lenne ide.
-                        val exercises = t.steps().mapNotNull { it.exercise }.distinct()
-                        Text(exercises.ifEmpty { null }?.joinToString(", ") ?: t.summary().joinToString(" · "), maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
-                    }
-                    IconButton(onClick = { templates = templates - t; Templates.save(ctx, templates) }) { Icon(Icons.Default.Close, "Törlés") }
-                }
-            }
-        }
-    }
-
     if (intervalDialog) IntervalDialog(onDismiss = { intervalDialog = false }) { workout, save ->
         if (save) { templates = templates + workout; Templates.save(ctx, templates) }
         start(workout, null)
+    }
+}
+
+@Composable
+private fun MenuLabel(text: String) =
+    Text(text, Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.outline)
+
+/** A legördülő lista egy sora. */
+@Composable
+private fun StartRow(sport: String, title: String, info: String? = null, onDelete: (() -> Unit)? = null, onClick: () -> Unit) = Surface(onClick, color = Color.Transparent) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        SportBadge(sport, 40.dp)
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (info != null) Text(info, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+        }
+        onDelete?.let { IconButton(onClick = it) { Icon(Icons.Default.Close, "$title törlése") } }
     }
 }

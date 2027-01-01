@@ -78,7 +78,19 @@ fun trainingLoad(a: Activity, maxHr: Int?, difficulty: Int? = null): Double {
 }
 
 /** Edzettség (42 napos) és fáradtság (7 napos) a napi terhelések exponenciális átlagából; forma = a kettő különbsége. */
-class Form(val fitness: Double, val fatigue: Double) { val form get() = fitness - fatigue }
+class Form(val fitness: Double, val fatigue: Double) {
+    val form get() = fitness - fatigue
+
+    /** A forma egy szóban és egy mondatban, az edzettség százalékában mérve (elterjedt sávok: −30, −10, +5%). */
+    val label: Pair<String, String> get() = (form / fitness.coerceAtLeast(1.0) * 100).let {
+        when {
+            it < -30 -> "Fáradt" to "A mostani terhelésed jóval a megszokott fölött van, ideje könnyebb napot tartani."
+            it < -10 -> "Épülsz" to "A megszokottnál kicsit többet edzel, ettől fejlődsz."
+            it <= 5 -> "Egyensúlyban" to "Nagyjából annyit edzel, amennyihez hozzászoktál."
+            else -> "Pihent" to "Kevesebbet edzel a megszokottnál. Verseny előtt ez az ideális."
+        }
+    }
+}
 
 fun formSeries(dailyLoad: List<Double>): List<Form> {
     var fitness = 0.0

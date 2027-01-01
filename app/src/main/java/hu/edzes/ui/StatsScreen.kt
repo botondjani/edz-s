@@ -20,6 +20,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -42,7 +44,9 @@ import hu.edzes.model.diaryStory
 import hu.edzes.model.easyShare
 import hu.edzes.model.formSeries
 import hu.edzes.model.kmText
-import hu.edzes.model.recoveryLines
+import hu.edzes.model.Form
+import hu.edzes.model.Recovery
+import hu.edzes.model.recovery
 import hu.edzes.model.sportName
 import hu.edzes.model.sportTotals
 import hu.edzes.model.dayOfMs
@@ -57,138 +61,197 @@ import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
 private const val WEEKS = 12
-private val SPORTS = listOf("run" to "Futás", "bike" to "Kerékpár", "indoor" to "Beltéri bicikli", "swim" to "Úszás", "football" to "Foci", "walk" to "Séta", "gym" to "Terem")
 
-private fun sportBucket(sport: String) = if (SPORTS.any { it.first == sport }) sport else "gym"
-
+/** Felül a hét, lejjebb a részletek; minden kártya egy kérdésre felel, a magyarázat és a többi diagram koppintásra nyílik. */
 @Composable
 fun StatsScreen() {
-    val (_, activities) = rememberData()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-        Title("Statisztika")
-        val story = diaryStory(activities, LocalDate.now())
-        Panel {
-            Text(story.first(), style = MaterialTheme.typography.titleLarge)
-            story.drop(1).forEach { Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        }
-        StatsContent(activities)
-        ShareSection()
-    }
-}
-
-@Composable
-private fun StatsContent(activities: List<Activity>) {
     val ctx = LocalContext.current
+    val (_, activities) = rememberData()
     val maxHr = ctx.maxHr
     val feedback by remember { ctx.dao.feedbacks() }.collectAsState(emptyList())
-    val difficulty = feedback.associate { it.activityId to it.difficulty }
-    fun load(a: Activity) = trainingLoad(a, maxHr, difficulty[a.id])
     val health by HealthData.state.collectAsState()
     val today = LocalDate.now()
-    val firstWeek = today.monday().minusWeeks(WEEKS - 1L)
-    val byWeek = (0 until WEEKS).map { w -> activities.filter { dayOfMs(it.startMs).monday() == firstWeek.plusWeeks(w.toLong()) } }
-
-    val week = byWeek.last()
-    Section("Ez a hét")
-    Text(
-        "${week.size} edzés · ${fmtClock(week.sumOf { it.durationS }.toLong())} · " +
-            "futás ${fmtKm(week.filter { it.sport == "run" }.sumOf { it.distanceM ?: 0.0 })} · terhelés ${week.sumOf { load(it) }.toInt()}",
-    )
-
+    val difficulty = feedback.associate { it.activityId to it.difficulty }
     // 180 napra visszamenőleg számolunk, hogy az edzettség görbéjének eleje ne nulláról induljon.
     val days = 180
     val daily = DoubleArray(days)
     activities.forEach { a ->
         val ago = ChronoUnit.DAYS.between(dayOfMs(a.startMs), today).toInt()
-        if (ago in 0 until days) daily[days - 1 - ago] += load(a)
+        if (ago in 0 until days) daily[days - 1 - ago] += trainingLoad(a, maxHr, difficulty[a.id])
     }
+    val form = formSeries(daily.toList())
+    val firstWeek = today.monday().minusWeeks(WEEKS - 1L)
+    val byWeek = (0 until WEEKS).map { w -> activities.filter { dayOfMs(it.startMs).monday() == firstWeek.plusWeeks(w.toLong()) } }
 
-    Section("Terhelés és regeneráció")
-    Panel {
-        recoveryLines(daily.reversed(), health.health, today).forEachIndexed { i, line ->
-            Text(line, Modifier.padding(top = if (i == 0) 0.dp else 6.dp), style = MaterialTheme.typography.bodyMedium)
+    var open by rememberSaveable { mutableStateOf<String?>(null) }
+    val scroll = rememberScrollState()   // hogy visszalépéskor ugyanott folytatódjon
+    if (open == ZONES) return ZoneDetail(byWeek, firstWeek, maxHr) { open = null }
+    if (open == FORM) return FormDetail(form.takeLast(WEEKS * 7), today) { open = null }
+
+    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Title("Statisztika")
+        WeekCard(byWeek)
+        if (byWeek.any { it.isNotEmpty() }) WeeksCard(byWeek, firstWeek)
+        RecoveryCard(recovery(daily.reversed(), health.health, today))
+        // Hat hétnél rövidebb múltból az edzettség még félrevezetően alacsony lenne.
+        FormCard(form.last().takeIf { activities.any { dayOfMs(it.startMs) <= today.minusDays(42) } }) { open = FORM }
+        IntensityCard(easyShare(activities.filter { dayOfMs(it.startMs) > today.minusDays(28) }, maxHr)) { open = ZONES }
+        SportsCard(activities, today)
+        val story = diaryStory(activities, today)
+        Panel {
+            Text("Ez a hónap", Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.titleMedium)
+            Text(story.first() + ".", style = MaterialTheme.typography.bodyLarge)
+            story.drop(1).forEach { Text(it, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyLarge) }
         }
+        ShareCard()
     }
+}
 
-    SportTable(activities, today)
+private const val ZONES = "zonak"
+private const val FORM = "forma"
 
-    val recent = activities.filter { dayOfMs(it.startMs) > today.minusDays(28) }
-    Section("Könnyű és intenzív idő (utolsó 4 hét)")
-    val easy = easyShare(recent, maxHr)
-    if (easy == null) Text("Még nincs hozzá elég pulzusadat.", style = MaterialTheme.typography.bodyMedium)
-    else {
-        Row(Modifier.padding(vertical = 6.dp).fillMaxWidth().height(16.dp).clip(CircleShape)) {
-            if (easy > 0) Box(Modifier.weight(easy.toFloat()).fillMaxHeight().background(ZONE_COLORS[2]))
-            if (easy < 100) Box(Modifier.weight(100f - easy).fillMaxHeight().background(ZONE_COLORS[4]))
-        }
-        Legend(listOf(ZONE_COLORS[2] to "Könnyű (Z1–Z2) $easy%", ZONE_COLORS[4] to "Intenzív (Z3–Z5) ${100 - easy}%"))
-        Text("Állóképességi edzésnél gyakori irányszám a nagyjából 80% könnyű. Az erősítés nincs benne.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+@Composable
+private fun CardTitle(text: String, opens: Boolean = false) = Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+    if (opens) Chevron()
+}
+
+@Composable
+private fun Note(text: String) = Text(text, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline)
+
+/** A folyó hét három nagy számmal, és hogy mennyi szokott lenni. */
+@Composable
+private fun WeekCard(byWeek: List<List<Activity>>) = Panel {
+    val week = byWeek.last()
+    CardTitle("Ez a hét")
+    Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+        Stat("edzésidő", fmtHours(week.sumOf { it.durationS }), sizeSp = 32)
+        Stat("edzés", "${week.size}", sizeSp = 32)
+        week.filter { it.sport == "run" }.sumOf { it.distanceM ?: 0.0 }.takeIf { it > 0 }?.let { Stat("km futás", kmText(it), sizeSp = 32) }
     }
+    // Csak akkor hasonlítunk, ha a megelőző négy hétnél régebbről is van adat.
+    val before = byWeek.dropLast(1).takeLast(4)
+    if (byWeek.dropLast(5).any { it.isNotEmpty() })
+        Note("Az előző négy hétben átlagosan ${fmtHours(before.sumOf { w -> w.sumOf { it.durationS } } / 4)}, ${"%.1f".format(HU, before.sumOf { it.size } / 4.0).removeSuffix(",0")} edzés.")
+}
 
-    val colors = SPORTS.map { (s, _) -> sportColor(if (s == "gym") "strength" else s) }
-    // Minden harmadik hét hétfője, az oszlopa alatt.
-    val weekLabels = (2 until WEEKS step 3).map { (it + 0.5f) / WEEKS to firstWeek.plusWeeks(it.toLong()).format(DATE) }
-    Section("Heti edzésidő (utolsó $WEEKS hét)")
-    StackedBars(byWeek.map { w -> SPORTS.map { (s, _) -> w.filter { sportBucket(it.sport) == s }.sumOf { it.durationS }.toFloat() } }, colors, weekLabels)
-    Legend(SPORTS.mapIndexed { i, (_, label) -> colors[i] to label })
-    Text("Legtöbb: ${fmtClock(byWeek.maxOf { w -> w.sumOf { it.durationS } }.toLong())} / hét", style = MaterialTheme.typography.bodySmall)
-
-    Section("Heti idő pulzuszónánként")
-    val zones = byWeek.map { w ->
-        val sum = IntArray(6)
-        w.forEach { a -> zoneSeconds(a.hrHist, maxHr)?.forEachIndexed { z, s -> sum[z] += s } }
-        (1..5).map { sum[it].toFloat() }
+/** Edzésidő hetente; a kiválasztott hét száma és sportjai szövegesen is ott vannak. */
+@Composable
+private fun WeeksCard(byWeek: List<List<Activity>>, firstWeek: LocalDate) = Panel {
+    var picked by rememberSaveable { mutableIntStateOf(WEEKS - 1) }
+    val monday = firstWeek.plusWeeks(picked.toLong())
+    val week = byWeek[picked]
+    CardTitle("Edzésidő hetente")
+    Row(verticalAlignment = Alignment.Bottom) {
+        Text(fmtHours(week.sumOf { it.durationS }), Modifier.weight(1f), style = numberStyle(26))
+        Text("${monday.format(DATE)} – ${monday.plusDays(6).format(DATE)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline)
     }
-    if (zones.all { it.sum() == 0f }) Text("Még nincs részletes pulzusadat (élő pulzussal mért vagy Health Connectből átvett edzés kell hozzá).", style = MaterialTheme.typography.bodyMedium)
-    StackedBars(zones, ZONE_COLORS.drop(1), weekLabels)
-    Legend((1..5).map { ZONE_COLORS[it] to "Z$it" })
+    StackedBars(byWeek.map { w -> listOf(w.sumOf { it.durationS }.toFloat()) }, listOf(MaterialTheme.colorScheme.primary), weekLabels(firstWeek), picked) { picked = it }
+    sportTotals(week).forEach { DetailRow(sportName(it.sport), fmtHours(it.durationS)) }
+    Note(if (week.isEmpty()) "Ezen a héten nem volt edzés." else "Koppints egy oszlopra a hét részleteihez.")
+}
 
-    Section("Edzettség és fáradtság")
-    val form = formSeries(daily.toList()).takeLast(WEEKS * 7)
-    val fitnessColor = MaterialTheme.colorScheme.primary
-    val fatigueColor = sportColor("bike")
-    fun line(values: List<Double>) = values.mapIndexed { i, v -> i / (form.size - 1f) to v.toFloat() }
-    LineChart(
-        listOf(fitnessColor to line(form.map { it.fitness }), fatigueColor to line(form.map { it.fatigue })),
-        listOf(56, 28, 0).map { ago -> 1 - ago / (form.size - 1f) to if (ago == 0) "ma" else today.minusDays(ago.toLong()).format(DATE) },
-    )
-    Legend(listOf(fitnessColor to "Edzettség (6 hetes átlag)", fatigueColor to "Fáradtság (1 hetes)"))
-    val now = form.last()
-    Text(
-        "Edzettség ${now.fitness.toInt()} · fáradtság ${now.fatigue.toInt()} · forma ${now.form.toInt()}",
-        Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium,
-    )
-    Text(
-        "A terhelés a zónákban töltött percek zónaszámmal súlyozva, erősítésnél a percek az értékelt nehézséggel (1–5). Ha a fáradtság jóval az edzettség fölött van (erősen negatív forma), " +
-            "ideje könnyebb napot tartani; verseny előtt a nulla körüli vagy enyhén pozitív forma az ideális.",
-        Modifier.padding(bottom = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
-    )
+/** Minden harmadik hét hétfője, az oszlopa alatt. */
+private fun weekLabels(firstWeek: LocalDate) = (2 until WEEKS step 3).map { (it + 0.5f) / WEEKS to firstWeek.plusWeeks(it.toLong()).format(DATE) }
+
+@Composable
+private fun RecoveryCard(r: Recovery) = Panel {
+    CardTitle("Terhelés és regeneráció")
+    Text(r.verdict ?: "Még gyűlik az adat, hogy legyen mihez mérni.", Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodyLarge)
+    r.rows.forEach { DetailRow(it.label, it.now, it.before?.let { b -> "előtte $b" }.orEmpty()) }
+    Note("Az utolsó 7 nap, mellette a megelőző hetek átlaga.")
+}
+
+@Composable
+private fun FormCard(now: Form?, onOpen: () -> Unit) = Panel(Modifier.opens(onOpen)) {
+    CardTitle("Forma", opens = true)
+    Text(now?.label?.first ?: "Gyűlik az adat", style = MaterialTheme.typography.headlineSmall)
+    Text(now?.label?.second ?: "Hat hét edzés után látszik, hogy a fáradtságod hogyan viszonyul az edzettségedhez.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyLarge)
+}
+
+@Composable
+private fun IntensityCard(easy: Int?, onOpen: () -> Unit) = Panel(Modifier.opens(onOpen)) {
+    CardTitle("Könnyű és intenzív idő", opens = true)
+    if (easy == null) return@Panel Text("Az utolsó négy hétben még nincs hozzá elég pulzusadat.", style = MaterialTheme.typography.bodyLarge)
+    Row {
+        Stat("könnyű (Z1–Z2)", "$easy%", Modifier.weight(1f), sizeSp = 32)
+        Stat("intenzív (Z3–Z5)", "${100 - easy}%", Modifier.weight(1f), sizeSp = 32)
+    }
+    Row(Modifier.padding(top = 12.dp).fillMaxWidth().height(16.dp).clip(CircleShape)) {
+        if (easy > 0) Box(Modifier.weight(easy.toFloat()).fillMaxHeight().background(ZONE_COLORS[2]))
+        if (easy < 100) Box(Modifier.weight(100f - easy).fillMaxHeight().background(ZONE_COLORS[4]))
+    }
+    Note("Utolsó négy hét, erősítés nélkül. Gyakori irányszám a nagyjából 80% könnyű.")
 }
 
 /** Sportonként az edzések száma, ideje, távja és emelkedése a választott időszakban. */
 @Composable
-private fun SportTable(activities: List<Activity>, today: LocalDate) {
-    var period by remember { mutableIntStateOf(0) }
-    Section("Sportonként")
+private fun SportsCard(activities: List<Activity>, today: LocalDate) = Panel {
+    var period by rememberSaveable { mutableIntStateOf(0) }
+    CardTitle("Sportonként")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("4 hét", "12 hét", "Idén").forEachIndexed { i, label -> FilterChip(period == i, onClick = { period = i }, label = { Text(label) }) }
     }
     val from = when (period) { 0 -> today.minusDays(27); 1 -> today.minusDays(83); else -> today.withDayOfYear(1) }
     val totals = sportTotals(activities.filter { dayOfMs(it.startMs) >= from })
-    if (totals.isEmpty()) Text("Ebben az időszakban nincs edzés.", style = MaterialTheme.typography.bodyMedium)
+    if (totals.isEmpty()) Note("Ebben az időszakban nincs edzés.")
     totals.forEach { t ->
-        Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            SportBadge(t.sport, 36.dp)
+        Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            SportBadge(t.sport, 40.dp)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(sportName(t.sport), style = MaterialTheme.typography.titleSmall)
-                Text("${t.count} edzés · ${fmtHours(t.durationS)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                Text(sportName(t.sport), style = MaterialTheme.typography.titleMedium)
+                val extra = listOfNotNull("${t.count} edzés", "${t.elevM.toInt()} m emelkedés".takeIf { t.elevM >= 1 }, "${kmText(t.virtualM)} km virtuális".takeIf { t.virtualM > 0 })
+                Text(extra.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
             }
             Column(horizontalAlignment = Alignment.End) {
-                if (t.distanceM > 0) Text("${kmText(t.distanceM)} km", style = MaterialTheme.typography.titleSmall)
-                val extra = listOfNotNull("↑ ${t.elevM.toInt()} m".takeIf { t.elevM >= 1 }, "ebből virtuális ${kmText(t.virtualM)} km".takeIf { t.virtualM > 0 })
-                if (extra.isNotEmpty()) Text(extra.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                Text(if (t.distanceM > 0) "${kmText(t.distanceM)} km" else fmtHours(t.durationS), style = MaterialTheme.typography.titleMedium)
+                if (t.distanceM > 0) Text(fmtHours(t.durationS), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
             }
         }
+    }
+}
+
+@Composable
+private fun ZoneDetail(byWeek: List<List<Activity>>, firstWeek: LocalDate, maxHr: Int, onClose: () -> Unit) = DetailPage("Pulzuszónák", rememberScrollState(), onClose) {
+    val weeks = byWeek.map { w -> IntArray(6).also { sum -> w.forEach { a -> zoneSeconds(a.hrHist, maxHr)?.forEachIndexed { z, s -> sum[z] += s } } } }
+    if (weeks.all { it.sum() == 0 }) return@DetailPage Text("Még nincs részletes pulzusadat. Élő pulzussal mért vagy a Health Connectből átvett edzés kell hozzá.", style = MaterialTheme.typography.bodyLarge)
+    Panel {
+        CardTitle("Utolsó négy hét")
+        ZoneRows(IntArray(6) { z -> weeks.takeLast(4).sumOf { it[z] } }, maxHr)
+    }
+    Panel {
+        CardTitle("Hetente")
+        StackedBars(weeks.map { w -> (1..5).map { w[it].toFloat() } }, ZONE_COLORS.drop(1), weekLabels(firstWeek))
+        Legend((1..5).map { ZONE_COLORS[it] to "Z$it ${ZONE_NAMES[it - 1].lowercase()}" })
+    }
+}
+
+@Composable
+private fun FormDetail(form: List<Form>, today: LocalDate, onClose: () -> Unit) = DetailPage("Forma", rememberScrollState(), onClose) {
+    val fitnessColor = MaterialTheme.colorScheme.primary
+    val fatigueColor = sportColor("bike")
+    val now = form.last()
+    Panel {
+        CardTitle("Edzettség és fáradtság")
+        Row(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            Stat("edzettség", "${now.fitness.toInt()}", color = fitnessColor)
+            Stat("fáradtság", "${now.fatigue.toInt()}", color = fatigueColor)
+            Stat("forma", "${now.form.toInt()}".replace('-', '−'))
+        }
+        fun line(values: List<Double>) = values.mapIndexed { i, v -> i / (form.size - 1f) to v.toFloat() }
+        LineChart(
+            listOf(fitnessColor to line(form.map { it.fitness }), fatigueColor to line(form.map { it.fatigue })),
+            listOf(56, 28, 0).map { ago -> 1 - ago / (form.size - 1f) to if (ago == 0) "ma" else today.minusDays(ago.toLong()).format(DATE) },
+        )
+        Legend(listOf(fitnessColor to "Edzettség", fatigueColor to "Fáradtság"))
+    }
+    Panel {
+        CardTitle("Mit jelent?")
+        listOf(
+            "Az edzettség az utolsó hat hét, a fáradtság az utolsó egy hét átlagos napi terhelése. A forma a kettő különbsége.",
+            "Ha a fáradtság jóval az edzettség fölött van, ideje könnyebb napot tartani. Verseny előtt a nulla körüli vagy enyhén pozitív forma az ideális.",
+            "A terhelés a pulzuszónákban töltött percek a zóna számával szorozva, erősítésnél a percek az általad értékelt nehézséggel (1–5).",
+        ).forEach { Text(it, Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.bodyLarge) }
     }
 }
 
@@ -198,11 +261,11 @@ private const val CLAUDE_REQUEST = "Csatoltam az edzésnaplómat. Elemezd: hogya
 
 /** Az edzésnapló átadása egy Claude-beszélgetésnek: fájlként megosztva, vagy vágólapra másolva. */
 @Composable
-private fun ShareSection() {
+private fun ShareCard() = Panel {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var weeks by remember { mutableIntStateOf(12) }
-    Section("Elemzés Claude-dal")
+    CardTitle("Elemzés Claude-dal")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(4, 12, 26).forEach { w -> FilterChip(weeks == w, onClick = { weeks = w }, label = { Text("$w hét") }) }
     }

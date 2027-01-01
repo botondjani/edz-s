@@ -136,18 +136,18 @@ fun ElevationProfile(tour: Tour, fromM: Double, toM: Double, atM: Double) {
     }
 }
 
-/** Halmozott oszlopok hetenként, másodpercben; az oszlopon belüli részek a megadott színekkel. */
+/** Halmozott oszlopok hetenként, másodpercben; az oszlopon belüli részek a megadott színekkel. onPick: koppintásra választható oszlop, a többi halványabb. */
 @Composable
-fun StackedBars(bars: List<List<Float>>, colors: List<Color>, xLabels: List<Pair<Float, String>>) {
+fun StackedBars(bars: List<List<Float>>, colors: List<Color>, xLabels: List<Pair<Float, String>>, picked: Int? = null, onPick: ((Int) -> Unit)? = null) {
     val top = bars.maxOfOrNull { it.sum() }?.takeIf { it > 0 } ?: return
-    Plot(axis(0.0, top.toDouble(), HOUR_STEPS), { fmtAxisHours(it.toInt()) }, xLabels) { yOf ->
+    Plot(axis(0.0, top.toDouble(), HOUR_STEPS), { fmtAxisHours(it.toInt()) }, xLabels, 140.dp, onTap = onPick?.let { pick -> { x: Float -> pick((x * bars.size).toInt().coerceIn(bars.indices)) } }) { yOf ->
         val slot = size.width / bars.size
         bars.forEachIndexed { i, parts ->
             var sum = 0.0
             parts.forEachIndexed { j, v ->
                 val base = yOf(sum)
                 sum += v
-                drawRect(colors[j], Offset(i * slot + slot * 0.2f, yOf(sum)), Size(slot * 0.6f, base - yOf(sum)))
+                drawRect(colors[j].copy(alpha = if (picked == null || picked == i) 1f else 0.4f), Offset(i * slot + slot * 0.2f, yOf(sum)), Size(slot * 0.6f, base - yOf(sum)))
             }
         }
     }
@@ -155,7 +155,7 @@ fun StackedBars(bars: List<List<Float>>, colors: List<Color>, xLabels: List<Pair
 
 private fun fmtAxisHours(s: Int) = if (s == 0) "0" else if (s % 3600 == 0) "${s / 3600} ó" else fmtHours(s)
 
-private val ZONE_NAMES = listOf("Nagyon könnyű", "Könnyű", "Közepes", "Kemény", "Maximális")
+val ZONE_NAMES = listOf("Nagyon könnyű", "Könnyű", "Közepes", "Kemény", "Maximális")
 
 /** Idő a zónákban: soronként a zóna neve, pulzustartománya, ideje és aránya. A Z1 alatti idő a Z1-be számít. */
 @Composable
@@ -195,7 +195,7 @@ fun Legend(items: List<Pair<Color, String>>) = FlowRow(horizontalArrangement = A
     items.forEach { (color, label) ->
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(10.dp).clip(CircleShape).background(color))
-            Text(" $label", style = MaterialTheme.typography.labelSmall)
+            Text(" $label", style = MaterialTheme.typography.bodySmall)
         }
     }
 }

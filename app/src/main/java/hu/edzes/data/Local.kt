@@ -6,6 +6,8 @@ import hu.edzes.model.HOME_STRENGTH
 import hu.edzes.model.Step
 import hu.edzes.model.Tour
 import hu.edzes.model.Workout
+import hu.edzes.model.buildTour
+import hu.edzes.model.parseGpx
 import hu.edzes.prefs
 import hu.edzes.sync.TrackPoint
 import kotlinx.serialization.Serializable
@@ -66,6 +68,16 @@ object Tours {
         tmp.renameTo(dir(ctx).resolve("${t.id}.json"))
     }
     fun delete(ctx: Context, id: String) { dir(ctx).resolve("$id.json").delete() }
+
+    /** Pár kész útvonal az első megnyitáskor; utána ugyanúgy törölhetők, mint a többi. */
+    fun addSamples(ctx: Context) {
+        if (ctx.prefs.getBoolean("sample_tours", false)) return
+        for (file in ctx.assets.list("tours").orEmpty()) {
+            val (name, points) = ctx.assets.open("tours/$file").use { parseGpx(it) }
+            buildTour("minta-" + file.removeSuffix(".gpx"), name ?: file, points)?.let { save(ctx, it) }
+        }
+        ctx.prefs.edit { putBoolean("sample_tours", true) }
+    }
 
     /** Ennyit haladtunk; a végére érve a túra teljesítve, és legközelebb elölről indul. */
     fun advance(ctx: Context, t: Tour, meters: Double) {

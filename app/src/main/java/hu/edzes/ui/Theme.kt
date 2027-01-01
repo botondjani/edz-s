@@ -65,8 +65,11 @@ private val Type = Typography().run {
         titleLarge = titleLarge.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM),
         titleMedium = titleMedium.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM),
         titleSmall = titleSmall.copy(fontWeight = FontWeight.SemiBold),
-        bodyMedium = bodyMedium.copy(fontFeatureSettings = TNUM),
-        bodySmall = bodySmall.copy(fontFeatureSettings = TNUM),
+        // Az alapértelmezettnél nagyobb apró betűk, hogy edzés közben és mozgásban is olvasható legyen.
+        bodyMedium = bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp, fontFeatureSettings = TNUM),
+        bodySmall = bodySmall.copy(fontSize = 14.sp, lineHeight = 19.sp, letterSpacing = 0.1.sp, fontFeatureSettings = TNUM),
+        labelMedium = labelMedium.copy(fontSize = 13.sp, letterSpacing = 0.2.sp),
+        labelSmall = labelSmall.copy(fontSize = 12.sp, letterSpacing = 0.1.sp),
     )
 }
 
