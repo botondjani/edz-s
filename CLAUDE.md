@@ -33,13 +33,12 @@ Személyes Android edzőapp (Kotlin, Compose, Room, Health Connect, `hu.edzes`).
 - Diagram mindig beosztással. Az edzés fő adatai mindig felül, rögzítve látszanak.
 - A Strava-feltöltés legyen szép és dupla nélküli. Az óra által magától érzékelt edzés felmegy, a séta nem.
 - A görgő nem ad mérést, a táv és a sebesség becslés, ezt az app jelölje.
+- Az erősítés-javaslat csak azonos súlyú sorozatokból számol. Bizonytalan rekordot nem jelez az app.
 - Az alváspontszám szándékosan szigorú: korábban szinte mindig a maximumot adta.
 
 ## Telefonon még nem igazolt
 Kis ablak videó fölött, a videó halkulása bemondáskor, a Strava elfogadja-e a virtuális tekerést, a becsült görgős táv,
-térkép, Strava-feltöltés.
+térkép, Strava-feltöltés, automatikus szünet valódi futáson, alvás a táblázatban.
 
 ## Ötletek, még nincs döntés
-1. Alvás a táblázatba (a scriptet újra kell telepíteni).
-2. Erősítésnél javaslat a következő ismétlésszámra vagy nehezebb változatra.
-3. Kerékszenzor a görgő távjához.
+1. Kerékszenzor a görgő távjához.

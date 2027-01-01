@@ -81,6 +81,9 @@ fun segments(logs: List<SetLog>): List<Pair<Long, Long>> {
     return timed.filter { it.exercise != PlayerService.SPLIT }.ifEmpty { timed }.map { it.startMs!! to it.endMs!! }
 }
 
+/** Az edzés vége óra szerint: a mért időben a szünetek nincsenek benne, az útvonalban igen. */
+fun endMs(a: Activity, points: List<TrackPoint>) = maxOf(a.startMs + a.durationS * 1000L, points.lastOrNull()?.timeMs ?: 0)
+
 /** A tevékenységet a napi, azonos sportú, még nem párosított tervhez köti. */
 suspend fun matchPlan(dao: EdzesDao, a: Activity) {
     val date = Instant.ofEpochMilli(a.startMs).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
@@ -288,7 +291,7 @@ object Sync {
         val gps = local.ifEmpty {
             route?.route.orEmpty().map { TrackPoint(it.time.toEpochMilli(), it.latitude, it.longitude, it.altitude?.inMeters) }
         }
-        return mergePoints(gps, hc.heartRates(a.startMs, a.startMs + a.durationS * 1000L))
+        return mergePoints(gps, hc.heartRates(a.startMs, endMs(a, gps)))
     }
 }
 

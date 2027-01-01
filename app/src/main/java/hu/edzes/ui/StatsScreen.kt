@@ -90,13 +90,13 @@ fun StatsScreen() {
     val byWeek = (0 until WEEKS).map { w -> activities.filter { dayOfMs(it.startMs).monday() == firstWeek.plusWeeks(w.toLong()) } }
 
     var open by rememberSaveable { mutableStateOf<String?>(null) }
-    val best by produceState(emptyList<Best>(), activities) {
+    val best by produceState<List<Best>?>(null, activities) {
         val logs = ctx.dao.allSetLogs()
         value = withContext(Dispatchers.IO) { records(activities, logs) { Tracks.read(ctx, it.id) } }
     }
     val scroll = rememberScrollState()   // hogy visszalépéskor ugyanott folytatódjon
     if (open == ZONES) return ZoneDetail(byWeek, firstWeek, maxHr) { open = null }
-    if (open == RECORDS) return RecordsDetail(best) { open = null }
+    if (open == RECORDS) return RecordsDetail(best.orEmpty(), activities.count { it.sport == "run" && !Tracks.exists(ctx, it.id) }) { open = null }
     if (open == FORM) return FormDetail(form.takeLast(WEEKS * 7), today) { open = null }
 
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -229,20 +229,22 @@ private fun SportsCard(activities: List<Activity>, today: LocalDate) = Panel {
 
 /** Elöl a négy legfontosabb rekord, a többi koppintásra. */
 @Composable
-private fun RecordsCard(best: List<Best>, onOpen: () -> Unit) = Panel(if (best.isEmpty()) Modifier else Modifier.opens(onOpen)) {
-    CardTitle("Saját rekordok", opens = best.isNotEmpty())
+private fun RecordsCard(best: List<Best>?, onOpen: () -> Unit) = Panel(if (best.isNullOrEmpty()) Modifier else Modifier.opens(onOpen)) {
+    CardTitle("Saját rekordok", opens = !best.isNullOrEmpty())
+    if (best == null) return@Panel Text("Számolom…", style = MaterialTheme.typography.bodyLarge)
     if (best.isEmpty()) return@Panel Text("Az első mért futás vagy erősítő edzés után itt látod a legjobb eredményeidet.", style = MaterialTheme.typography.bodyLarge)
     best.take(4).forEach { DetailRow(it.label, it.value) }
 }
 
 @Composable
-private fun RecordsDetail(best: List<Best>, onClose: () -> Unit) = DetailPage("Saját rekordok", rememberScrollState(), onClose) {
+private fun RecordsDetail(best: List<Best>, withoutRoute: Int, onClose: () -> Unit) = DetailPage("Saját rekordok", rememberScrollState(), onClose) {
     best.groupBy { it.group }.forEach { (group, list) ->
         Panel {
             CardTitle(group)
             list.forEach { DetailRow(it.label, it.value, listOfNotNull(dayOfMs(it.startMs).format(DATE), it.note).joinToString(", ")) }
         }
     }
+    if (withoutRoute > 0) Note("$withoutRoute futásnak nincs a telefonon útvonala, ezek leggyorsabb kilométerei nem ismertek. A Stravában meglévők útvonala az edzés megnyitásakor töltődik le.")
     Note("Csak az appban látható edzésekből. A gyors kilométerek az útvonalból számolódnak; ha az nincs meg, az egész futás átlagából. A becsült távok (görgő, GPS nélküli óra) nem számítanak.")
 }
 

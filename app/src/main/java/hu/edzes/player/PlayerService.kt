@@ -166,6 +166,7 @@ class PlayerService : Service() {
     private var lastRaw: Location? = null   // az előző mérés a sebességhez, akkor is, ha alig mozdultunk
     private var autoPause: AutoPause? = null
     private var autoPaused = false
+    private var stoppedAt: Location? = null
     private var gps = false
     private var totalDistM = 0.0
     private val track = mutableListOf<TrackPoint>()
@@ -354,9 +355,11 @@ class PlayerService : Service() {
         val dtMs = timeMs - (before ?: return).elapsedRealtimeNanos / 1_000_000
         if (dtMs <= 0 || !autoPaused && engine.current?.rest == true) return
         val speed = if (fix.hasSpeed()) fix.speed.toDouble() else before.distanceTo(fix) * 1000.0 / dtMs
-        val pause = autoPause?.check(timeMs, speed, autoPaused) ?: return
+        val pause = autoPause?.check(timeMs, speed, autoPaused, stoppedAt?.takeIf { autoPaused }?.distanceTo(fix)?.toDouble() ?: 0.0) ?: return
         engine.paused = pause
         autoPaused = pause
+        if (pause) stoppedAt = fix
+        lastFix = null   // ami állás közben gyűlt össze, annak ideje sincs: a táv se nőjön
         say(if (pause) "Szünet" else "Folytatás")
         publish()
     }
@@ -494,7 +497,12 @@ class PlayerService : Service() {
 
     fun handle(events: List<Engine.Event>) {
         for (e in events) when (e) {
-            is Engine.Event.Started -> { stepStartMs = System.currentTimeMillis(); signal(long = true); announce(e.step) }
+            is Engine.Event.Started -> {
+                // Kézzel léptetve az új szakasz akkor is indul, ha épp állsz (pl. a pihenő).
+                if (autoPaused) { engine.paused = false; autoPaused = false }
+                autoPause?.reset()
+                stepStartMs = System.currentTimeMillis(); signal(long = true); announce(e.step)
+            }
             is Engine.Event.Done -> when {
                 // Kardió részidő: a szakasz tényleges ideje és (GPS-szel) távja.
                 // A csak céllal megadott edzés egyetlen szakasza maga az egész edzés: ott a kilométerek a részidők.

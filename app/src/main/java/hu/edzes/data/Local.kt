@@ -44,6 +44,8 @@ object Tracks {
         return f.readLines().mapNotNull(::parse)
     }
 
+    fun exists(ctx: Context, activityId: Long) = file(ctx, activityId).exists()
+
     fun line(p: TrackPoint) = "${p.timeMs},${p.lat ?: ""},${p.lon ?: ""},${p.altM ?: ""},${p.hr ?: ""}"
 
     /** null, ha a sor csonka (írás közben szakadt meg). */

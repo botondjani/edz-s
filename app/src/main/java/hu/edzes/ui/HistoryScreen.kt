@@ -72,6 +72,7 @@ import hu.edzes.sync.Hc
 import hu.edzes.sync.Strava
 import hu.edzes.sync.Sync
 import hu.edzes.sync.TrackPoint
+import hu.edzes.sync.endMs
 import hu.edzes.sync.mergePoints
 import hu.edzes.maxHr
 import hu.edzes.player.Player
@@ -166,7 +167,7 @@ suspend fun loadPoints(ctx: Context, a: Activity, show: suspend (List<TrackPoint
     consent = consent && gps.isEmpty()
     show(gps, consent)
     if (gps.any { it.hr != null } || hc == null) return
-    val hr = attempt { hc.heartRates(a.startMs, a.startMs + a.durationS * 1000L) }.orEmpty()
+    val hr = attempt { hc.heartRates(a.startMs, endMs(a, gps)) }.orEmpty()
     if (hr.isEmpty()) return
     val merged = mergePoints(gps, hr)
     show(merged, consent)

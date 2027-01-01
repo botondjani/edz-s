@@ -41,6 +41,7 @@ import hu.edzes.data.Tracks
 import hu.edzes.model.buildTour
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.performTextReplacement
@@ -412,7 +413,7 @@ class AppSmokeTest {
         rule.onNodeWithText("Ma éjjel").assertDoesNotExist()
         rule.onNodeWithText("Alvásidő, utolsó 30 nap").performScrollTo().assertIsDisplayed()
         shot("egeszseg-alvas-reszletek-lent")
-        rule.onNodeWithText(hu.edzes.ui.fmtDay(today.minusDays(1))).performScrollTo().performClick()
+        rule.onNode(hasText(hu.edzes.ui.fmtDay(today.minusDays(1))) and hasClickAction()).performScrollTo().performClick()
         rule.onNodeWithText("Ma éjjel").assertDoesNotExist()
         rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         rule.onNodeWithText("Életjelek").performScrollTo().assertIsDisplayed()

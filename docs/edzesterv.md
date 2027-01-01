@@ -5,7 +5,9 @@ Szakaszok (JSON), Megjegyzés, Állapot, Azonosító. Az app csak a „Jóváhag
 a főképernyőn figyelmeztet.
 
 - **Cél**: szöveg. `Z1`–`Z5` esetén az app pulzus szerint vezet, tempónál (pl. `6:45–7:00/km`) tempó szerint; ha mindkettő
-  van, a pulzus az erősebb. Egyszerű edzésnél ennyi elég, a Szakaszok maradhat üresen.
+  van, a pulzus az erősebb. Egyszerű edzésnél ennyi elég, a Szakaszok maradhat üresen:
+  ha az egyik, `·` jellel elválasztott rész maga az idő vagy a táv (`40 perc · Z2`, `8 km · 6:45–7:00/km`), az app visszaszámol és jelez a
+  végén. Több mennyiségnél (`10 perc + 5 km`, `4×8 perc`) szabad edzés marad, oda Szakaszok kell.
 - **Szakaszok**: JSON-lista az alábbi blokkokból. Idő másodpercben, táv méterben, súly kilogrammban.
 
 ```json

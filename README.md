@@ -21,6 +21,13 @@ Személyes, offline-first Android edzésapp. Nincs saját szerver: minden adat a
   térképpel és magassági metszettel. Négy kész útvonal van benne (Tihany, Velencei-tó, János-hegy, Alpe d'Huez; útvonal: brouter.de,
   adat: © OpenStreetMap-közreműködők, ODbL). Több túra is futhat, mindegyik onnan folytatódik, ahol abbamaradt. Videó mellé kis lebegő
   ablak (kép a képben). A Stravára virtuális tekerésként (`VirtualRide`) megy, ha azt nem fogadja el, beltériként.
+- **Görgő időre**: a megadott időhöz ajánl útvonalat, és mindegyiknél kiírja, kb. meddig jutsz vagy mikor érsz a végére.
+- **Nagy számok**: futásnál, bringánál és sétánál oldalra húzva csak a tempó és a táv, a pulzus és a zóna, vagy a részidők látszanak.
+- **Automatikus szünet** (kikapcsolható; futás, bringa, séta): ha 5 másodpercig állsz, az óra megáll, induláskor folytatja. Pihenő közben az óra megy.
+- **Erősítés**: a sorozatnál látszik a legutóbbi alkalom és egy javaslat a mai ismétlésszámra; a tervet nem írja át.
+- **Saját rekordok** (Statisztika): leggyorsabb 1, 5, 10 km, leghosszabb távok, gyakorlatonként a legjobb sorozat. Edzés után jelzi az újat, de csak
+  ha biztos: ha egy útvonal nélküli korábbi futás gyorsabb lehetett, nem állítja.
+- **Alvás a táblázatba**: a táblázat scriptjét egyszer ki kell egészíteni, lásd [`docs/alvas-script.md`](docs/alvas-script.md).
 - **Élő pulzus**: Bluetooth LE pulzusszolgáltatásból (mellkaspánt, vagy pulzust megosztó karkötő). Fitbit Airnél a
   Google Health appban: Kapcsolatok → eszköz → Share heart rate → Get started. Beállítások → „Pulzusmérő próba”
   edzés nélkül megmutatja, megtalálja-e az app.

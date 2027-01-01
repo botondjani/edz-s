@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -56,6 +57,7 @@ import hu.edzes.player.PlayerState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -275,37 +277,41 @@ private val BIG_NUMBER_SPORTS = setOf("run", "bike", "walk")
 private fun BigPages(state: PlayerState, modifier: Modifier, full: @Composable ColumnScope.() -> Unit) {
     val pager = rememberPagerState { 4 }
     HorizontalPager(pager, modifier) { page ->
-        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (page == 0) return@Column full()
-            Text(listOfNotNull(state.step?.title, state.step?.let { stepClock(state) }).joinToString(" · "), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleLarge, maxLines = 1)
-            Spacer(Modifier.height(8.dp))
-            StatusLine(state)
-            Spacer(Modifier.weight(1f))
-            when (page) {
-                1 -> {
-                    HugeNumber(fmtPace(state.paceSPerKm, state.workout.sport), paceUnit(state.workout.sport))
-                    Spacer(Modifier.weight(1f))
-                    HugeNumber(if (state.gps) "%.2f".format(HU, state.totalDistM / 1000) else "–", "km")
-                }
-                2 -> {
-                    val zone = state.zone?.takeIf { it > 0 }
-                    HugeNumber(state.heartRate?.toString() ?: "–", "pulzus")
-                    Spacer(Modifier.weight(1f))
-                    HugeNumber(zone?.let { "Z$it" } ?: "–", zone?.let { ZONE_NAMES[it - 1].lowercase() } ?: "zóna")
-                    ZoneBar(state.zone, state.targetZone)
-                }
-                else -> {
-                    val unit = state.splitM / 1000
-                    if (state.splits.isEmpty()) Text("A részidők az első $unit km után jelennek meg itt.", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-                    state.splits.withIndex().toList().takeLast(4).reversed().forEach { (i, s) ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("${(i + 1) * unit}. km", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(fmtClock(s.toLong()), style = numberStyle(56), maxLines = 1)
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            // A számok a kijelzőhöz igazodnak, így kis telefonon és nagyított betűvel sem lógnak ki.
+            val size = with(LocalDensity.current) { minOf(maxWidth * 0.32f, maxHeight * 0.24f).toSp().value.toInt() }
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (page == 0) return@Column full()
+                Text(listOfNotNull(state.step?.title, state.step?.let { if (it.distanceM != null) "még " + fmtMeters((it.distanceM - state.stepDistM).toInt().coerceAtLeast(0)) else if (it.durationS != null) "még " + stepClock(state) else null }).joinToString(" · "), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleLarge, maxLines = 1)
+                Spacer(Modifier.height(8.dp))
+                StatusLine(state)
+                Spacer(Modifier.weight(1f))
+                when (page) {
+                    1 -> {
+                        HugeNumber(size, fmtPace(state.paceSPerKm, state.workout.sport), paceUnit(state.workout.sport))
+                        Spacer(Modifier.weight(1f))
+                        HugeNumber(size, if (state.gps) "%.2f".format(HU, state.totalDistM / 1000) else "–", "km")
+                    }
+                    2 -> {
+                        val zone = state.zone?.takeIf { it > 0 }
+                        HugeNumber(size, state.heartRate?.toString() ?: "–", "pulzus")
+                        Spacer(Modifier.weight(1f))
+                        HugeNumber(size, zone?.let { "Z$it" } ?: "–", zone?.let { ZONE_NAMES[it - 1].lowercase() } ?: "zóna")
+                        ZoneBar(state.zone, state.targetZone)
+                    }
+                    else -> {
+                        val unit = state.splitM / 1000
+                        if (state.splits.isEmpty()) Text("A részidők az első $unit km után jelennek meg itt.", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+                        state.splits.withIndex().toList().takeLast(4).reversed().forEach { (i, s) ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("${(i + 1) * unit}. km", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(fmtClock(s.toLong()), style = numberStyle(size / 2), maxLines = 1)
+                            }
                         }
                     }
                 }
+                Spacer(Modifier.weight(1f))
             }
-            Spacer(Modifier.weight(1f))
         }
     }
     Row(
@@ -317,8 +323,8 @@ private fun BigPages(state: PlayerState, modifier: Modifier, full: @Composable C
 }
 
 @Composable
-private fun HugeNumber(value: String, label: String) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
-    Text(value, style = numberStyle(120), maxLines = 1, softWrap = false)
+private fun HugeNumber(sizeSp: Int, value: String, label: String) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Text(value, style = numberStyle(sizeSp), maxLines = 1, softWrap = false)
     Text(label, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
@@ -479,15 +485,16 @@ private fun SetInput(index: Int, step: Step, entered: MutableMap<String, Pair<St
     var hard by remember(exercise) { mutableStateOf(false) }
     LaunchedEffect(index, exercise) {
         val sets = dao.setsBefore(exercise, System.currentTimeMillis())
-        last = sets.filter { it.activityId == sets.first().activityId }
+        last = sets.filter { it.activityId == sets.first().activityId && (it.reps ?: 0) > 0 }
         hard = last.isNotEmpty() && dao.feedback(last.first().activityId).first()?.difficulty == 5
         if (reps.isEmpty()) reps = last.lastOrNull()?.reps?.toString().orEmpty()
         if (weight.isEmpty()) weight = last.lastOrNull()?.weightKg?.let(::num).orEmpty()
     }
     if (last.isNotEmpty()) {
-        val kg = last.maxOf { it.weightKg ?: 0.0 }
-        Text("Legutóbb: ${last.joinToString(", ") { "${it.reps}" }} ism." + if (kg > 0) " × ${fmtKg(kg)}" else "", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyLarge)
-        nextSet(last, setIndex(step.info), step.reps, step.weightKg, hard)?.let {
+        val kg = last.map { it.weightKg ?: 0.0 }.distinct()
+        // Eltérő súlyoknál mindegyik sorozat a sajátjával.
+        Text("Legutóbb: " + if (kg.size > 1) last.joinToString(", ") { "${it.reps}×${fmtKg(it.weightKg ?: 0.0)}" } else last.joinToString(", ") { "${it.reps}" } + " ism." + if (kg[0] > 0) " × ${fmtKg(kg[0])}" else "", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyLarge)
+        nextSet(last, setIndex(step.info), step.reps, weight.toKg(), hard)?.let {
             Text(it, style = MaterialTheme.typography.titleMedium, color = sportColor("strength"), textAlign = TextAlign.Center)
         }
     }

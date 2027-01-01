@@ -46,7 +46,7 @@ class FeaturesTest {
         assertEquals(21_100, goal("21,1 km").single().distanceM)
         assertEquals(2, targetZone(goal("45 perc Z2").single().info))      // a célzóna akkor sem vész el, ha nincs elválasztva
         // Ami nem egyértelmű, az marad szabad edzés.
-        for (t in listOf(null, "Z2", "6:30/km", "10 perc + 5 km", "4×8 perc Z4", "4x8 perc", "10 km 55 perc alatt", "6:30 perc/km", "25 km/h")) assertTrue("$t", goal(t).isEmpty())
+        for (t in listOf(null, "Z2", "6:30/km", "10 perc + 5 km", "4×8 perc Z4", "4x8 perc", "10 km 55 perc alatt", "6:30 perc/km", "25 km/h", "4 x 8 perc Z4", "4*8 perc", "3 kör 8 perc", "5 x 1 km", "1:30 óra", "Z2, első 10 percben lassan", "10 perc bemelegítés, 5 km", "")) assertTrue("$t", goal(t).isEmpty())
         assertTrue(goal("1300 m", "swim").isEmpty() && goal("45 perc", "swim").isEmpty() && goal("45 perc", "strength").isEmpty())
         assertEquals(1680, Workout("Futás", "run", target = "40 perc · Z3").easier().steps().single().durationS)   // 70%
     }
@@ -54,16 +54,18 @@ class FeaturesTest {
     private fun sets(vararg reps: Int, kg: Double? = null) = reps.map { SetLog(activityId = 1, exercise = "x", reps = it, weightKg = kg) }
 
     @Test fun `erosites - mennyi legyen ma`() {
-        assertNull(nextSet(emptyList(), 0, "8", null, false))
-        assertEquals("Ma próbáld: 9 ismétlés", nextSet(sets(8, 8, 8), 0, "8", null, false))
-        assertEquals("Ma próbáld: 10 ismétlés", nextSet(sets(10, 9, 8, kg = 15.0), 1, "8-12", 15.0, false))
-        assertEquals("Ma próbáld: 10 ismétlés", nextSet(sets(10, 9, 8), 0, "8-12", null, false))   // előbb a többi érje utol
-        assertEquals("Ma próbáld: 9 ismétlés", nextSet(sets(10, 9, 8), 5, "max", null, false))
-        assertTrue("nehezebb változat" in nextSet(sets(12, 12, 12), 0, "8-12", null, false)!!)
-        assertTrue("nagyobb súly" in nextSet(sets(11, 11, kg = 15.0), 0, "8", null, false)!!)
-        assertEquals("Ma elég ugyanennyi: 8 ismétlés", nextSet(sets(8, 8), 0, "8", null, true))
-        assertNull(nextSet(sets(8, 8, kg = 7.5), 0, "8", 15.0, false))   // más súly
-        assertEquals(listOf(0, 2, 1, 0), listOf("1/3. sorozat · 8 ism.", "2/3. kör · 3/4. sorozat", "2/3. kör · max ism.", "8 ism.").map(::setIndex))
+        assertNull(nextSet(emptyList(), 0 to 3, "8", null, false))
+        assertEquals("Ma próbáld: 9 ismétlés", nextSet(sets(8, 8, 8), 0 to 3, "8", null, false))
+        assertEquals("Ma próbáld: 10 ismétlés", nextSet(sets(10, 9, 8, kg = 15.0), 1 to 3, "8-12", 15.0, false))
+        assertEquals("Ma próbáld: 10 ismétlés", nextSet(sets(10, 9, 8), 0 to 3, "8-12", null, false))   // előbb a többi érje utol
+        assertEquals("Ma próbáld: 9 ismétlés", nextSet(sets(10, 9, 8), 5 to 6, "max", null, false))
+        assertTrue("nehezebb változat" in nextSet(sets(12, 12, 12), 0 to 3, "8-12", null, false)!!)
+        assertTrue("nagyobb súly" in nextSet(sets(11, 11, kg = 15.0), 0 to 2, "8", null, false)!!)
+        assertEquals("Ma elég ugyanennyi: 8 ismétlés", nextSet(sets(8, 8), 0 to 3, "8", null, true))
+        assertNull(nextSet(sets(8, 8, kg = 7.5), 0 to 3, "8", 15.0, false))   // más súly
+        assertEquals("Ma próbáld: 12 ismétlés", nextSet(sets(12), 0 to 3, "8-12", null, false))   // félbehagyott edzés után nem nehezít
+        assertEquals("Ma próbáld: 9 ismétlés", nextSet(sets(12, kg = 5.0) + sets(8, 8, kg = 7.5), 0 to 3, "10-15", 7.5, false))   // csak az azonos súly számít
+        assertEquals(listOf(0 to 3, 2 to 4, 1 to 3, 0 to 1), listOf("1/3. sorozat · 8 ism.", "2/3. kör · 3/4. sorozat", "2/3. kör · max ism.", "8 ism.").map(::setIndex))
     }
 
     /** Egyenes futás észak felé, 10 mp-enként egy ponttal; a tempó mp/km. */
@@ -83,6 +85,12 @@ class FeaturesTest {
         // Egy GPS-ugrás nem rekord.
         val jump = run(0, 900 to 360) + run(330_000, 900 to 360).map { it.copy(lat = it.lat!! + 0.05) }
         assertTrue("${bestTime(jump, 1000.0)}", bestTime(jump, 1000.0)!! >= 350)
+        // Szünet alatt busszal megtett 3 km, és a jármű tempója sem rekord.
+        val bus = run(0, 900 to 360) + run(324_000 + 430_000, 1200 to 360).map { it.copy(lat = it.lat!! + 0.035) }
+        assertEquals(360.0, bestTime(bus, 1000.0)!!.toDouble(), 5.0)
+        assertNull(bestTime(run(0, 5000 to 100), 1000.0))
+        // A mi távszámításunk szerint pár méterrel rövidebb 5 km is 5 km.
+        assertEquals(1495.0, bestTime(run(0, 4980 to 300), 5000.0)!!.toDouble(), 10.0)
     }
 
     @Test fun `sajat rekordok`() {
@@ -103,6 +111,12 @@ class FeaturesTest {
         assertEquals(8L, best["Húzódzkodás"]!!.activityId)                         // az ismétlés még nem új rekord
         assertEquals(listOf("Evezés" to "15 kg × 10"), newRecords(9, list, logs) { tracks[it.id].orEmpty() }.map { (now, old) -> now.label to old.value })
         assertTrue(newRecords(5, list, logs) { tracks[it.id].orEmpty() }.isEmpty())   // az első bringázás még nem rekord
+        // Útvonal nélküli, talán gyorsabb korábbi futás mellett nem állítjuk, hogy rekord.
+        val fast = a(20, "run", 5.1, 1500)
+        val track = tracks + (20L to run(0, 5100 to 295))
+        fun labels(other: Activity) = newRecords(20, listOf(a(1, "run", 5.1, 1900), fast, other), emptyList()) { track[it.id].orEmpty() }.map { it.first.label }
+        assertEquals(listOf("1 km", "5 km"), labels(a(3, "run", 10.0, 3600, source = "hc")))
+        assertEquals(emptyList<String>(), labels(a(3, "run", 10.0, 2800, source = "strava")))
     }
 
     @Test fun `automatikus szunet`() {
@@ -116,6 +130,7 @@ class FeaturesTest {
         feed(1, 2.8); assertTrue(paused)        // egyetlen GPS-ugrás nem indítja el
         feed(1, 0.0); feed(2, 2.8); assertFalse(paused)
         feed(6, 0.1); assertTrue(paused)
+        t += 1000; assertEquals(false, a.check(t, 0.8, paused, 30.0))   // lassú sétával is elindul, ha már messzebb vagy
         paused = false; a.reset()               // állva, kézzel folytatva nem áll meg újra
         feed(30, 0.1); assertFalse(paused)
         assertEquals(listOf(true, true, true, false, false, false), listOf("run", "bike", "walk", "football", "indoor", "swim").map(AutoPause::supports))
@@ -127,11 +142,11 @@ class FeaturesTest {
         val (m, s) = tours[1].ride(200)
         assertEquals(tours[1].lengthM, m, 1.0)
         assertTrue("$s", s in 35 * 60..50 * 60)                                      // 18 km síkon, könnyen
-        assertEquals("közepes", tourFor(tours, 45 * 60, 200)!!.id)
+        assertEquals("közepes", tourFor(tours, 42 * 60, 200)!!.id)
         assertEquals("közepes", tourFor(tours, 25 * 60, 200)!!.id)                    // nincs ekkora: a legrövidebb, ami kitölti
         assertEquals("rövid", tourFor(tours, 12 * 60, 200)!!.id)
         assertNull(tourFor(tours, 6 * 3600, 200))
-        assertEquals("hosszú", tourFor(listOf(tours[0], tours[2].copy(doneM = 42_000.0)), 45 * 60, 200)!!.id)   // a hátralévő rész számít
+        assertEquals("hosszú", tourFor(listOf(tours[0], tours[2].copy(doneM = 42_000.0)), 42 * 60, 200)!!.id)   // a hátralévő rész számít
         assertEquals(m / 2, tours[1].ride(200, s / 2).first, 300.0)
     }
 

@@ -77,9 +77,9 @@ fun Tour.ride(maxHr: Int, seconds: Int = Int.MAX_VALUE): Pair<Double, Int> {
     return m - doneM to t.toInt()
 }
 
-/** Az időhöz illő túra: ami nagyjából (±25%) ennyi idő alatt végigtekerhető; ha nincs ilyen, a legrövidebb, ami kitölti. */
+/** Az időhöz illő túra: ami nagyjából (−10%, +25%) ennyi idő alatt végigtekerhető; ha nincs ilyen, a legrövidebb, ami kitölti. */
 fun tourFor(tours: List<Tour>, seconds: Int, maxHr: Int): Tour? {
     val times = tours.map { it to it.ride(maxHr).second }
-    return (times.filter { Math.abs(it.second - seconds) <= seconds / 4 }.minByOrNull { Math.abs(it.second - seconds) }
+    return (times.filter { it.second in (seconds * 0.9).toInt()..(seconds * 1.25).toInt() }.minByOrNull { Math.abs(it.second - seconds) }
         ?: times.filter { it.second > seconds }.minByOrNull { it.second })?.first
 }

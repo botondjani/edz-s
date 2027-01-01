@@ -198,23 +198,26 @@ data class Step(
 
 fun Workout.steps(): List<Step> = flatten(blocks, "").let { if (it.lastOrNull()?.rest == true) it.dropLast(1) else it }.ifEmpty { listOfNotNull(goalStep()) }
 
-private val GOAL_HOURS = Regex("(\\d+(?:[.,]\\d+)?)\\s*óra")
-private val GOAL_MINUTES = Regex("(\\d+(?:[.,]\\d+)?)\\s*perc(?!\\s*/)")
-private val GOAL_KM = Regex("(\\d+(?:[.,]\\d+)?)\\s*km\\b(?!\\s*/)")
+private const val NUMBER = "(\\d+(?:[.,]\\d+)?)"
+private val GOAL = Regex("(?:$NUMBER\\s*óra)?\\s*(?:$NUMBER\\s*perc)?(?:$NUMBER\\s*km)?(\\s+Z[1-5])?")
+private val AMOUNT = Regex("\\d\\s*(?:óra|perc|km\\b|m\\b)")
 
 /**
  * A csak céllal megadott edzés ("40 perc · Z2", "8 km · 6:45–7:00/km") egyetlen szakasz, hogy legyen visszaszámlálás és jelzés a végén.
- * Ha több mennyiség van benne ("10 perc + 5 km", "4×8 perc"), nem találgatunk. Úszásnál nincs, mert ott a telefon nem méri a távot.
+ * Csak akkor, ha egy teljes rész maga az idő vagy a táv, és másik mennyiség nincs benne ("10 perc + 5 km", "4×8 perc" marad szabad edzés).
+ * Úszásnál nincs, mert ott a telefon nem méri a távot.
  */
 private fun Workout.goalStep(): Step? {
-    if (target == null || !isCardio(sport) || sport == "swim" || Regex("[+×]|\\dx").containsMatchIn(target)) return null
-    if (listOf(GOAL_MINUTES, GOAL_KM).sumOf { it.findAll(target).count() } > 1) return null
-    fun find(r: Regex) = r.find(target)?.groupValues?.get(1)?.replace(',', '.')?.toDouble()
-    val seconds = ((find(GOAL_HOURS) ?: 0.0) * 3600 + (find(GOAL_MINUTES) ?: 0.0) * 60).toInt().takeIf { it > 0 }
-    val meters = find(GOAL_KM)?.let { (it * 1000).toInt() }?.takeIf { it > 0 }
-    if ((seconds == null) == (meters == null)) return null
-    val rest = target.split(Regex("\\s*·\\s*|,\\s+")).filter { p -> listOf(GOAL_HOURS, GOAL_MINUTES, GOAL_KM).none { it.containsMatchIn(p) } || targetZone(p) != null || targetPace(p) != null }
-    return Step(title, rest.joinToString(" · "), durationS = seconds, distanceM = meters)
+    if (target == null || !isCardio(sport) || sport == "swim") return null
+    val parts = target.trim().split(Regex("\\s*·\\s*|,\\s+"))
+    val (amounts, rest) = parts.partition { it.isNotEmpty() && GOAL.matches(it) }
+    if (amounts.size != 1 || rest.any { AMOUNT.containsMatchIn(it) }) return null
+    val (hours, minutes, km, zone) = GOAL.matchEntire(amounts[0])!!.destructured
+    fun num(s: String) = s.replace(',', '.').toDoubleOrNull() ?: 0.0
+    val seconds = (num(hours) * 3600 + num(minutes) * 60).toInt()
+    val meters = (num(km) * 1000).toInt()
+    if ((seconds > 0) == (meters > 0)) return null
+    return Step(title, (listOf(zone.trim()) + rest).filter { it.isNotEmpty() }.joinToString(" · "), durationS = seconds.takeIf { it > 0 }, distanceM = meters.takeIf { it > 0 })
 }
 
 /** "1/3. kör · " + "2/4. sorozat" + "8 ism." – a hiányzó részek nélkül, egy sorozatnál a sorozatszámot elhagyva. */
