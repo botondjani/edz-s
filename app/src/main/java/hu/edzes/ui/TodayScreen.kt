@@ -1,5 +1,8 @@
 package hu.edzes.ui
 
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.saveable.rememberSaveable
+import hu.edzes.model.swimMeters
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -108,9 +111,13 @@ fun TodayScreen(onTraining: () -> Unit, onHealth: () -> Unit) {
     val name = remember { Sheet.config(ctx)?.nev.orEmpty() }
     val syncStatus by Sync.status.collectAsState()
     var openActivity by remember { mutableStateOf<Long?>(null) }
+    var raceOpen by rememberSaveable { mutableStateOf(false) }
+    val scroll = rememberScrollState()   // hogy visszalépéskor ugyanott folytatódjon
+    val race = rememberRace()?.race
+    if (raceOpen && race != null) return RaceDetail(race, activities, today) { raceOpen = false }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
+        Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp).padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -118,9 +125,9 @@ fun TodayScreen(onTraining: () -> Unit, onHealth: () -> Unit) {
                 Text(greeting(LocalTime.now().hour, name), style = MaterialTheme.typography.headlineLarge)
                 Text(today.format(WEEKDAY_DATE).replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.outline)
             }
-            if (syncing) CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.dp)
-            else IconButton(onClick = { scope.launch { Sync.run(ctx.applicationContext) } }) { Glyph(R.drawable.ic_sync, "Szinkronizálás") }
-            IconButton(onClick = { UiState.settings = true }) { Glyph(R.drawable.ic_settings, "Beállítások") }
+            if (syncing) CircularProgressIndicator(Modifier.offset(x = 12.dp).padding(12.dp).size(24.dp), strokeWidth = 2.dp)
+            else IconButton(modifier = Modifier.offset(x = 12.dp), onClick = { scope.launch { Sync.run(ctx.applicationContext) } }) { Glyph(R.drawable.ic_sync, "Szinkronizálás") }
+            IconButton(modifier = Modifier.offset(x = 12.dp), onClick = { UiState.settings = true }) { Glyph(R.drawable.ic_settings, "Beállítások") }
         }
 
         LeftoverCard()
@@ -144,8 +151,9 @@ fun TodayScreen(onTraining: () -> Unit, onHealth: () -> Unit) {
             )
         }
 
+        FilledTonalButton(onTraining, Modifier.fillMaxWidth().height(48.dp)) { Text("Más edzés indítása vagy beírása") }
         HealthToday(health.health, today, onHealth)
-        FilledTonalButton(onTraining, Modifier.fillMaxWidth()) { Text("Más edzés indítása vagy beírása") }
+        RaceCard(activities, today) { raceOpen = true }
         WeekPanel(planned, activities, today, 0)
         if (todays.isNotEmpty() && next != null) {
             Section("Következő edzés")
@@ -166,13 +174,14 @@ private fun HealthToday(h: Health?, today: LocalDate, onOpen: () -> Unit) {
     val vitals = listOf(Vital.RESTING_HR, Vital.HRV).mapNotNull { v -> h?.vitals?.get(v)?.takeIf { it.lastOrNull()?.day == today }?.let { v to it } }
     if (night == null && vitals.isEmpty()) return
     Panel(Modifier.clip(MaterialTheme.shapes.medium).clickable(onClickLabel = "Egészség megnyitása", onClick = onOpen)) {
-        Text("Hogy vagy ma?", style = MaterialTheme.typography.titleMedium)
-        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            night?.let { Stat("alvás" + (it.score?.let { s -> " · $s pont" } ?: ""), fmtHours(it.asleepS), Modifier.weight(1.3f), 22) }
-            vitals.forEach { (v, r) ->
-                Stat(if (v == Vital.HRV) "HRV" else "nyugalmi pulzus", "${r.last().value.roundToInt()}", Modifier.weight(1f), 22)
-            }
+        Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Hogy vagy ma?", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Chevron()
         }
+        StatRow(*listOfNotNull(
+            night?.let { "alvás" + (it.score?.let { s -> ", $s pont" } ?: "") to fmtHours(it.asleepS) },
+            *vitals.map { (v, r) -> (if (v == Vital.HRV) "HRV" else "nyugalmi pulzus") to "${r.last().value.roundToInt()}" }.toTypedArray(),
+        ).toTypedArray(), sizeSp = 24)
         val notes = listOfNotNull(night?.score?.let { "Alvás: ${scoreLabel(it)}" }) + vitals.mapNotNull { (v, r) -> verdict(v, r, r.last().value)?.let { "${if (v == Vital.HRV) "HRV" else "Pulzus"}: $it" } }
         if (notes.isNotEmpty()) Text(notes.joinToString(" · "), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -253,7 +262,7 @@ private fun LeftoverCard() {
     }
 }
 
-/** A mai edzés: ez a képernyő legfontosabb eleme, a sport színével. */
+/** A mai edzés: ez a képernyő legfontosabb eleme. Amíg hátravan, teli sportszínnel; utána ugyanolyan csendes, mint a többi kártya. */
 @Composable
 private fun HeroCard(p: Planned, onStart: (Workout, Long?) -> Unit) {
     val ctx = LocalContext.current
@@ -262,33 +271,32 @@ private fun HeroCard(p: Planned, onStart: (Workout, Long?) -> Unit) {
     val color = sportColor(p.sport)
     var entering by remember { mutableStateOf(false) }
     val original = remember(p.workoutJson) { ctx.prefs.getString("eased", null)?.split('|', limit = 2)?.takeIf { it[0] == "${p.id}" && it[1] != p.workoutJson }?.get(1) }
-    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = color.copy(alpha = 0.16f).compositeOver(MaterialTheme.colorScheme.surfaceContainer)) {
-        Column(Modifier.padding(20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SportBadge(p.sport, 48.dp, filled = p.status == DONE)
-                Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text(if (p.status == DONE) "Mára kész" else if (p.status == SKIPPED) "Mára kihagyva" else "Mai edzés", style = MaterialTheme.typography.labelLarge, color = color)
-                    Text(p.title, style = MaterialTheme.typography.headlineSmall)
-                }
-                PlannedMenu(p, onStart, workout)
+    val solid = p.status == PLANNED && !entering
+    val ink = if (solid) onSport else MaterialTheme.colorScheme.onSurface
+    Panel(color = if (solid) color else MaterialTheme.colorScheme.surfaceContainer, contentColor = ink) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (solid) Glyph(sportIcon(p.sport), null, Modifier.size(40.dp)) else SportBadge(p.sport, filled = p.status == DONE)
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(if (p.status == DONE) "Mára kész" else if (p.status == SKIPPED) "Mára kihagyva" else "Mai edzés", style = MaterialTheme.typography.labelLarge)
+                Text(p.title, style = MaterialTheme.typography.headlineSmall)
             }
-            WorkoutShape(workout, Modifier.padding(top = 16.dp))
-            workout.summary().forEach { Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyLarge) }
-            workout.notes?.let { Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            if (entering) ManualEntry(p.sport, measuredS = null, Modifier.padding(top = 16.dp), onDismiss = { entering = false }) { seconds, meters, from ->
-                scope.launch { if (enterActivity(ctx, p.sport, p.title, from!!, seconds, meters, p)) entering = false }
-            } else if (p.status == PLANNED) {
-                val colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = MaterialTheme.colorScheme.surfaceContainerLowest)
-                Button({ onStart(workout, p.id) }, Modifier.padding(top = 16.dp).fillMaxWidth().height(56.dp), colors = colors) {
-                    Glyph(R.drawable.ic_play, null, tint = MaterialTheme.colorScheme.surfaceContainerLowest)
-                    Text(if (p.sport == "bike") "Indítás a szabadban" else "Indítás", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
-                }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (isRide(p.sport)) TextButton({ UiState.roller = RollerRequest(workout, p.id) }) { Text(if (p.sport == "bike") "Inkább görgőn" else "Útvonallal") }
-                    if (p.sport == "indoor") TextButton({ onStart(workout.copy(sport = "bike"), p.id) }) { Text("Inkább a szabadban") }
-                    TextButton({ entering = true }) { Text("Már megcsináltam") }
-                    original?.let { json -> TextButton({ scope.launch { ctx.dao.update(p.copy(title = Json.decodeFromString<Workout>(json).title, workoutJson = json)) } }) { Text("Vissza az eredetire") } }
-                }
+            Box(Modifier.offset(x = 12.dp)) { PlannedMenu(p, onStart, workout) }
+        }
+        WorkoutShape(workout, Modifier.padding(top = 12.dp, bottom = 4.dp), color = ink.takeIf { solid })
+        workout.summary().forEach { Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyLarge) }
+        workout.notes?.let { Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium) }
+        if (entering) ManualEntry(p.sport, measuredS = null, Modifier.padding(top = 16.dp), plannedM = workout.swimMeters(), onDismiss = { entering = false }) { seconds, meters, from ->
+            scope.launch { if (enterActivity(ctx, p.sport, p.title, from!!, seconds, meters, p)) entering = false }
+        } else if (solid) {
+            Button({ onStart(workout, p.id) }, Modifier.padding(top = 16.dp).fillMaxWidth().height(56.dp), colors = ButtonDefaults.buttonColors(containerColor = ink, contentColor = color)) {
+                Glyph(R.drawable.ic_play, null)
+                Text(if (p.sport == "bike") "Indítás a szabadban" else "Indítás", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
+            }
+            Links(Modifier.padding(top = 4.dp)) {
+                if (isRide(p.sport)) LinkButton(if (p.sport == "bike") "Inkább görgőn" else "Útvonallal", color = ink) { UiState.roller = RollerRequest(workout, p.id) }
+                if (p.sport == "indoor") LinkButton("Inkább a szabadban", color = ink) { onStart(workout.copy(sport = "bike"), p.id) }
+                LinkButton("Már megcsináltam", color = ink) { entering = true }
+                original?.let { json -> LinkButton("Vissza az eredetire", color = ink) { scope.launch { ctx.dao.update(p.copy(title = Json.decodeFromString<Workout>(json).title, workoutJson = json)) } } }
             }
         }
     }
@@ -327,10 +335,10 @@ fun WeekPanel(planned: List<Planned>, activities: List<Activity>, today: LocalDa
 
 @Composable
 fun RowScope.QuickStart(sport: String, label: String, onClick: () -> Unit) = Surface(
-    onClick, Modifier.weight(1f), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer,
+    onClick, Modifier.weight(1f), shape = MaterialTheme.shapes.medium, color = sportColor(sport), contentColor = onSport,
 ) {
     Column(Modifier.padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        SportBadge(sport, 48.dp)
+        Glyph(sportIcon(sport), null, Modifier.size(36.dp))
         Text(label, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1)
     }
 }

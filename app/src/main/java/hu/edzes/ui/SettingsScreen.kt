@@ -1,5 +1,6 @@
 package hu.edzes.ui
 
+import androidx.compose.foundation.layout.offset
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -64,84 +65,178 @@ import androidx.compose.runtime.collectAsState
 import hu.edzes.maxHr
 import hu.edzes.model.zoneFrom
 import hu.edzes.sync.Sheet
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Surface
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import hu.edzes.R
+import hu.edzes.widget.CountdownWidget
+import hu.edzes.widget.HealthWidget
+import hu.edzes.widget.QuickWidget
+import hu.edzes.widget.RaceWidget
+import hu.edzes.widget.TodayWidget
+import hu.edzes.widget.WeekWidget
 
+/** A Beállítások egy-egy aloldala. */
+enum class SettingsPage(val title: String) {
+    RACE("Verseny"), PULSE("Pulzus és mérés"), VOICE("Hang edzés közben"), WIDGETS("Widgetek"),
+    STRAVA("Strava"), HEALTH("Health Connect"), SHEET("Életem táblázat"), DATA("Mentés és visszaállítás"),
+}
+
+/** Elöl csak az, hogy mi hogyan áll; ami ritkán kell (leírás, kulcs, engedély), az a sor mögötti oldalon van. */
 @Composable
 fun SettingsScreen() {
+    UiState.settingsPage?.let { page -> return DetailPage(page.title, rememberScrollState(), { UiState.closePage() }) { Page(page) } }
+    val ctx = LocalContext.current
+    val prefs = ctx.prefs
+    val race = rememberRace()?.race
+    val health by produceState<Boolean?>(null) { value = Hc.available(ctx) && runCatching { Hc(ctx).granted() }.getOrDefault(false) }
+    val syncStatus by Sync.status.collectAsState()
+    fun on(key: String, default: Boolean) = prefs.getBoolean(key, default)
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { Title("Beállítások") }
+            IconButton({ UiState.settings = false }, Modifier.offset(x = 12.dp)) { Icon(Icons.Default.Close, "Bezárás") }
+        }
+        Section("Edzés")
+        Group {
+            Entry(SettingsPage.RACE, R.drawable.ic_next, sportColor("bike"), race?.let { "${it.name}, ${fmtDay(it.day)}" } ?: "Nincs megadva")
+            Entry(SettingsPage.PULSE, R.drawable.ic_health, sportColor("run"), "Max ${ctx.maxHr}" + (if (on("live_hr", true)) ", élő pulzus" else "") + if (on("auto_pause", true)) ", automatikus szünet" else "")
+            Entry(SettingsPage.VOICE, R.drawable.ic_run, sportColor("strength"), if (!on("voice", true)) "Kikapcsolva" else
+                listOfNotNull("Váltás", "részidő".takeIf { on("say_splits", false) }, "pulzus".takeIf { on("hr_every", false) }, "ivás".takeIf { on("drink", false) }).joinToString(", "))
+        }
+        Section("Kapcsolatok")
+        Group {
+            Connection(SettingsPage.STRAVA, remember(UiState.stravaTick) { Strava(ctx).connected })
+            Connection(SettingsPage.HEALTH, health)
+            Connection(SettingsPage.SHEET, remember { Sheet.config(ctx) != null })
+        }
+        Section("Telefon")
+        Group {
+            Entry(SettingsPage.WIDGETS, R.drawable.ic_today, sportColor("swim"), "Hat widget a kezdőképernyőre")
+            Entry(SettingsPage.DATA, R.drawable.ic_history, sportColor("other"), "Minden adat egy fájlban")
+        }
+        val version = remember { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }
+        Text("Verzió: $version" + if (syncStatus.isNotEmpty()) "\nUtolsó szinkron: $syncStatus" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+    }
+}
+
+@Composable
+private fun Group(content: @Composable ColumnScope.() -> Unit) =
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) { Column(Modifier.padding(vertical = 4.dp), content = content) }
+
+/** Egy beállítás egy sorban: mi ez, és most hogyan áll. */
+@Composable
+private fun Entry(page: SettingsPage, icon: Int, color: Color, state: String, stateColor: Color = MaterialTheme.colorScheme.outline) =
+    Row(Modifier.fillMaxWidth().clickable { UiState.settingsPage = page }.heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) { Glyph(icon, null, Modifier.size(22.dp), onSport) }
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(page.title, style = MaterialTheme.typography.titleMedium)
+            Text(state, style = MaterialTheme.typography.bodyMedium, color = stateColor)
+        }
+        Chevron()
+    }
+
+/** connected: null, amíg nem tudjuk. */
+@Composable
+private fun Connection(page: SettingsPage, connected: Boolean?) = Entry(
+    page, R.drawable.ic_sync, if (connected == false) MaterialTheme.colorScheme.tertiary else sportColor("football"),
+    when (connected) { true -> "Összekapcsolva"; false -> "Nincs összekapcsolva"; null -> "Ellenőrzöm…" },
+    if (connected == false) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outline,
+)
+
+@Composable
+private fun ColumnScope.Page(page: SettingsPage) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val prefs = ctx.prefs
-
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { Title("Beállítások") }
-            IconButton(onClick = { UiState.settings = false }) { Icon(Icons.Default.Close, "Bezárás") }
-        }
-        val syncStatus by Sync.status.collectAsState()
-        if (syncStatus.isNotEmpty()) Text("Utolsó szinkron: $syncStatus", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
-
-        Section("Edzés közben")
-        Panel {
-            var maxHr by remember { mutableStateOf(ctx.maxHr.toString()) }
-            NumberField("Max pulzus (bpm)", maxHr, Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                maxHr = it
-                prefs.edit { putInt("max_hr", it.toIntOrNull()?.takeIf { v -> v in 100..230 } ?: 0) }
+    when (page) {
+        SettingsPage.RACE -> RaceEditor { UiState.closePage() }
+        SettingsPage.PULSE -> {
+            Panel {
+                var maxHr by remember { mutableStateOf(ctx.maxHr.toString()) }
+                NumberField("Max pulzus", maxHr, Modifier.fillMaxWidth()) {
+                    maxHr = it
+                    prefs.edit { putInt("max_hr", it.toIntOrNull()?.takeIf { v -> v in 100..230 } ?: 0) }
+                }
+                val max = maxHr.toIntOrNull()?.takeIf { it in 100..230 } ?: 200
+                Text("Ebből számolom a zónákat:", Modifier.padding(top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.bodyMedium)
+                (5 downTo 1).forEach { z ->
+                    Row(Modifier.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(14.dp).clip(CircleShape).background(ZONE_COLORS[z]))
+                        Text("Z$z ${ZONE_NAMES[z - 1].lowercase()}", Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.bodyLarge)
+                        Text(when (z) { 5 -> "${zoneFrom(5, max)} fölött"; 1 -> "${zoneFrom(2, max)} alatt"; else -> "${zoneFrom(z, max)}–${zoneFrom(z + 1, max) - 1}" }, style = MaterialTheme.typography.titleMedium)
+                    }
+                }
             }
-            val max = maxHr.toIntOrNull()?.takeIf { it in 100..230 } ?: 200
-            Text(
-                "Zónák: Z1 ${zoneFrom(2, max)} alatt, " + (2..4).joinToString(", ") { "Z$it ${zoneFrom(it, max)}–${zoneFrom(it + 1, max) - 1}" } + ", Z5 ${zoneFrom(5, max)}-tól. " +
-                    "Ha az edzésnek célzónája vagy céltempója van, az app szól, ha tartósan eltérsz tőle.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
-            )
-            PrefSwitch("voice", true, "Hangbemondás (magyar szövegfelolvasó)")
-            PrefSwitch("live_hr", true, "Élő pulzus Bluetooth-on")
-            PrefSwitch("auto_pause", true, "Automatikus szünet, ha megállsz (futás, bringa, séta)")
-            PrefSwitch("say_splits", false, "Kilométerenkénti részidő bemondása")
-            PrefSwitch("hr_every", false, "Pulzus bemondása 2,5 percenként")
-            PrefSwitch("drink", false, "Ivás-emlékeztető 15 percenként")
-            Text(
-                "Az élő pulzushoz az órának/karkötőnek sugároznia kell a pulzust. Fitbit Air: Google Health app → bal felül Kapcsolatok → " +
-                    "az eszközöd → Pulzus megosztása (Share heart rate) → Kezdés (Get started), és ha kéri, „Mindig látható”. " +
-                    "Fitbit Edge / Charge 6: az órán lehúzva → Broadcast HR. Mellkaspánttal is működik.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
-            )
-            HeartRateTest()
-        }
-
-        Section("Strava")
-        Panel {
-            val connected = remember(UiState.stravaTick) { Strava(ctx).connected }
-            if (connected) {
-                Text("✓ Összekapcsolva.", style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = { Strava(ctx).disconnect(); UiState.stravaTick++ }) { Text("Leválasztás") }
-            } else {
+            Panel {
+                PrefSwitch("auto_pause", true, "Automatikus szünet", "Ha megállsz, az óra is megáll. Futásnál, bringánál és sétánál.")
+                PrefSwitch("live_hr", true, "Élő pulzus", "Bluetooth-on az óráról vagy mellkaspántról.")
+            }
+            Panel {
+                Text("Nem jön az élő pulzus?", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "1. Nyisd meg: strava.com/settings/api, és hozz létre egy saját API alkalmazást.\n" +
-                        "2. Az „Authorization Callback Domain” mezőbe ezt írd: localhost\n" +
-                        "3. Másold ide a Client ID-t és a Client Secretet, majd koppints az Összekapcsolásra.",
-                    style = MaterialTheme.typography.bodyMedium,
+                    "Az órának sugároznia kell a pulzust. Fitbit Air: Google Health app → bal felül Kapcsolatok → az eszközöd → Pulzus megosztása (Share heart rate) → " +
+                        "Kezdés (Get started), és ha kéri, „Mindig látható”. Fitbit Edge / Charge 6: az órán lehúzva → Broadcast HR.",
+                    Modifier.padding(top = 4.dp, bottom = 12.dp), style = MaterialTheme.typography.bodyMedium,
                 )
-                var id by remember { mutableStateOf(prefs.getString("strava_client_id", "")!!) }
-                var secret by remember { mutableStateOf(prefs.getString("strava_client_secret", "")!!) }
-                NumberField("Client ID", id, Modifier.fillMaxWidth().padding(top = 8.dp)) { id = it.trim() }
-                OutlinedTextField(secret, { secret = it.trim() }, Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text("Client Secret") }, singleLine = true)
-                Button(enabled = id.isNotEmpty() && secret.isNotEmpty(), modifier = Modifier.padding(top = 8.dp), onClick = {
-                    prefs.edit { putString("strava_client_id", id); putString("strava_client_secret", secret) }
-                    ctx.startActivity(Intent(Intent.ACTION_VIEW, Strava(ctx).authUri()))
-                }) { Text("Összekapcsolás") }
+                HeartRateTest()
             }
-            PrefSwitch("auto_upload", true, "Edzések automatikus feltöltése Stravára")
-            PrefSwitch("upload_walks", false, "Séták automatikus feltöltése is")
-            Text(
-                "Ha itt be van kapcsolva az automatikus feltöltés, a Google Health → Strava közvetlen szinkront kapcsold ki, különben dupla edzések lehetnek.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
-            )
         }
-
-        Section("Életem táblázat")
-        Panel {
+        SettingsPage.VOICE -> Panel {
+            PrefSwitch("voice", true, "Hangbemondás", "Szakaszváltáskor, és ha tartósan eltérsz a célzónától vagy a céltempótól. Közben a zene halkul.")
+            PrefSwitch("say_splits", false, "Részidő", "Kilométerenként, bringán 5 km-enként.")
+            PrefSwitch("hr_every", false, "Pulzus", "2,5 percenként.")
+            PrefSwitch("drink", false, "Ivás", "15 percenként emlékeztet.")
+        }
+        SettingsPage.WIDGETS -> WidgetPage()
+        SettingsPage.STRAVA -> {
+            Panel {
+                val connected = remember(UiState.stravaTick) { Strava(ctx).connected }
+                if (connected) {
+                    Text("Összekapcsolva.", style = MaterialTheme.typography.bodyMedium)
+                    LinkButton("Leválasztás") { Strava(ctx).disconnect(); UiState.stravaTick++ }
+                } else {
+                    Text(
+                        "1. Nyisd meg: strava.com/settings/api, és hozz létre egy saját API alkalmazást.\n" +
+                            "2. Az „Authorization Callback Domain” mezőbe ezt írd: localhost\n" +
+                            "3. Másold ide a Client ID-t és a Client Secretet, majd koppints az Összekapcsolásra.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    var id by remember { mutableStateOf(prefs.getString("strava_client_id", "")!!) }
+                    var secret by remember { mutableStateOf(prefs.getString("strava_client_secret", "")!!) }
+                    NumberField("Client ID", id, Modifier.fillMaxWidth().padding(top = 8.dp)) { id = it.trim() }
+                    OutlinedTextField(secret, { secret = it.trim() }, Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text("Client Secret") }, singleLine = true)
+                    Button(enabled = id.isNotEmpty() && secret.isNotEmpty(), modifier = Modifier.padding(top = 8.dp), onClick = {
+                        prefs.edit { putString("strava_client_id", id); putString("strava_client_secret", secret) }
+                        ctx.startActivity(Intent(Intent.ACTION_VIEW, Strava(ctx).authUri()))
+                    }) { Text("Összekapcsolás") }
+                }
+            }
+            Panel {
+                PrefSwitch("auto_upload", true, "Automatikus feltöltés", "Minden edzés magától felkerül.")
+                PrefSwitch("upload_walks", false, "Séták is", "Alapból a séta nem megy fel.")
+                Text(
+                    "Ha be van kapcsolva, a Google Health → Strava közvetlen szinkront kapcsold ki, különben dupla edzések lehetnek.",
+                    Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline,
+                )
+            }
+        }
+        SettingsPage.SHEET -> Panel {
             val config = remember { Sheet.config(ctx) }
             Text(
-                if (config != null) "✓ Összekapcsolva. A jóváhagyott edzések onnan jönnek, az eredmény oda megy vissza."
+                if (config != null) "Összekapcsolva. A jóváhagyott edzések onnan jönnek, az eredmény oda megy vissza."
                 else "Innen jönnének a jóváhagyott edzések. Add meg a táblázathoz telepített script címét és kulcsát.",
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -152,9 +247,7 @@ fun SettingsScreen() {
                 OutlinedTextField(key, { key = it.trim(); prefs.edit { putString("sheet_key", key) } }, Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text("Kulcs") }, singleLine = true)
             }
         }
-
-        Section("Health Connect (Fitbit / Google Health)")
-        Panel {
+        SettingsPage.HEALTH -> Panel {
             var hcTick by remember { mutableIntStateOf(0) }
             val hcAvailable = remember { Hc.available(ctx) }
             val hcGranted by produceState(false, hcTick) { value = hcAvailable && runCatching { Hc(ctx).granted() }.getOrDefault(false) }
@@ -165,7 +258,7 @@ fun SettingsScreen() {
             Text(
                 when {
                     !hcAvailable -> "A Health Connect nem érhető el ezen a telefonon (telepítsd vagy frissítsd a Play Áruházból), ezért az órával mért edzések nem tudnak megjelenni."
-                    hcGranted -> "✓ Összekapcsolva. Az órával mért edzések automatikusan megjelennek."
+                    hcGranted -> "Összekapcsolva. Az órával mért edzések automatikusan megjelennek."
                     else -> "Az órával mért edzések (futás, kerékpár, úszás, pulzus) innen érkeznek. A Google Health appban is kapcsold be a Health Connect szinkront."
                 },
                 style = MaterialTheme.typography.bodyMedium,
@@ -175,13 +268,9 @@ fun SettingsScreen() {
                 val seen by produceState("", hcTick) { value = runCatching { Hc(ctx).diagnose() }.getOrElse { "Olvasási hiba: ${it.message}" } }
                 Text(seen, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall)
             }
-            if (hcAvailable) TextButton(onClick = {
-                runCatching { ctx.startActivity(HealthConnectClient.getHealthConnectManageDataIntent(ctx)) }
-            }) { Text("Health Connect megnyitása") }
+            if (hcAvailable) LinkButton("Health Connect megnyitása") { runCatching { ctx.startActivity(HealthConnectClient.getHealthConnectManageDataIntent(ctx)) } }
         }
-
-        Section("Adatok")
-        Panel {
+        SettingsPage.DATA -> Panel {
             var restoring by remember { mutableStateOf<Backup?>(null) }
             val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
                 if (uri != null) scope.launch {
@@ -199,7 +288,7 @@ fun SettingsScreen() {
                 }
             }
             Text("A mentés minden programot, tervet és edzést tartalmaz egy JSON fájlban – elemzéshez Claude-nak is feltölthető.", style = MaterialTheme.typography.bodyMedium)
-            Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(onClick = { export.launch("edzes-mentes-${LocalDate.now()}.json") }) { Text("Mentés fájlba") }
                 FilledTonalButton(onClick = { import.launch(arrayOf("application/json")) }) { Text("Visszaállítás") }
             }
@@ -216,13 +305,44 @@ fun SettingsScreen() {
     }
 }
 
+/** A widgetek kitétele innen is megy, nem kell a kezdőképernyőn keresgélni. */
 @Composable
-private fun PrefSwitch(key: String, default: Boolean, label: String) {
+private fun WidgetPage() {
+    val ctx = LocalContext.current
+    val manager = AppWidgetManager.getInstance(ctx)
+    val canPin = remember { manager.isRequestPinAppWidgetSupported }
+    Panel {
+        listOf(
+            Triple(RaceWidget::class.java, "Verseny", "Hány hét van hátra, és a havi cél három sávja"),
+            Triple(CountdownWidget::class.java, "Visszaszámláló", "Kicsi, csak a hátralévő idő"),
+            Triple(HealthWidget::class.java, "Hogy vagy ma?", "Alvás, nyugalmi pulzus, HRV"),
+            Triple(TodayWidget::class.java, "Mai edzés", "Egy koppintással indul"),
+            Triple(WeekWidget::class.java, "Heti haladás", "A hét napjai, mi van kész"),
+            Triple(QuickWidget::class.java, "Gyorsindítás", "Öt sport gombja"),
+        ).forEach { (type, title, info) ->
+            Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium)
+                    Text(info, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline)
+                }
+                if (canPin) FilledTonalButton(onClick = { manager.requestPinAppWidget(ComponentName(ctx, type), null, null) }) { Text("Kitétel") }
+            }
+        }
+    }
+    if (!canPin) Text("A kezdőképernyőd innen nem engedi: tartsd nyomva az ujjad a kezdőképernyőn, majd Widgetek → Edzés.", style = MaterialTheme.typography.bodyMedium)
+}
+
+@Composable
+private fun PrefSwitch(key: String, default: Boolean, label: String, info: String) {
     val prefs = LocalContext.current.prefs
     var on by remember { mutableStateOf(prefs.getBoolean(key, default)) }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        Switch(on, { on = it; prefs.edit { putBoolean(key, it) } })
+    val set = { v: Boolean -> on = v; prefs.edit { putBoolean(key, v) } }
+    Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = set).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(label, style = MaterialTheme.typography.titleMedium)
+            Text(info, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline)
+        }
+        Switch(on, null)
     }
 }
 
@@ -267,10 +387,10 @@ private fun HeartRateTest() {
                 "majd másold ki a naplót, és küldd el.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
         )
-        TextButton(onClick = {
+        LinkButton("Napló másolása") {
             ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Pulzusmérő napló", log.joinToString("\n")))
             ctx.toast("Napló a vágólapon")
-        }) { Text("Napló másolása") }
+        }
         Text(log.takeLast(25).joinToString("\n"), style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
     }
 }

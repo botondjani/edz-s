@@ -1,5 +1,7 @@
 package hu.edzes.ui
 
+import androidx.compose.foundation.layout.offset
+import hu.edzes.widget.HealthDay
 import hu.edzes.model.axis
 import hu.edzes.model.DECIMAL_STEPS
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -104,7 +106,10 @@ object HealthData {
         job = ctx.app.scope.launch {
             try {
                 // Frissítéskor a meglévő adat marad kint, amíg az új teljesen be nem ért.
-                read(ctx.applicationContext) { new -> if (!new.loading || state.value.loading || state.value.health == null) state.value = new }
+                read(ctx.applicationContext) { new ->
+                    if (!new.loading || state.value.loading || state.value.health == null) state.value = new
+                    if (!new.loading) new.health?.let { HealthDay.save(ctx.applicationContext, it) }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -122,9 +127,11 @@ private fun fmtMinutes(m: Int) = Math.floorMod(m, 1440).let { "%d:%02d".format(i
 private fun wakeMinutes(n: Night) = bedMinutes(n.startMs) + ((n.endMs - n.startMs) / 60_000).toInt()
 private fun Vital.format(v: Double) = "%.${decimals}f".format(HU, v)
 
-/** Alvásszakaszok színei, világos és sötét felületre külön kiválasztva. */
+/** Alvásszakaszok színei, világos és sötét felületre, valamint az éjszaka kártyájára (night) külön kiválasztva. */
 @Composable
-private fun stageColor(s: SleepStage): Color = if (isSystemInDarkTheme()) when (s) {
+private fun stageColor(s: SleepStage, night: Boolean = false): Color = if (night) when (s) {
+    SleepStage.AWAKE -> Color(0xFFFF9A6B); SleepStage.REM -> Color(0xFF3FD1BC); SleepStage.LIGHT -> Color(0xFF7DB2FF); SleepStage.DEEP -> Color(0xFFB79CFF)
+} else if (isSystemInDarkTheme()) when (s) {
     SleepStage.AWAKE -> Color(0xFFE8703A); SleepStage.REM -> Color(0xFF17A590); SleepStage.LIGHT -> Color(0xFF5C9DF5); SleepStage.DEEP -> Color(0xFF8650D8)
 } else when (s) {
     SleepStage.AWAKE -> Color(0xFFD9541E); SleepStage.REM -> Color(0xFF0F9D8A); SleepStage.LIGHT -> Color(0xFF4C8DF0); SleepStage.DEEP -> Color(0xFF5B3FC4)
@@ -182,31 +189,31 @@ fun Modifier.opens(onOpen: () -> Unit) =
     clip(MaterialTheme.shapes.medium).clickable(onClickLabel = "Részletek", onClick = onOpen)
 
 @Composable
-fun Chevron() = Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.outline)
+fun Chevron(tint: Color = MaterialTheme.colorScheme.outline) = Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = tint)
 
 /** A legutóbbi éjszaka lényege: mennyit, milyen jól, és miből állt. A lapozás és az időbeli ábra a részletekben van. */
 @Composable
-private fun SleepCard(nights: List<Night>, onOpen: () -> Unit) = Panel(Modifier.opens(onOpen)) {
+private fun SleepCard(nights: List<Night>, onOpen: () -> Unit) = Panel(Modifier.opens(onOpen), color = NightBlue, contentColor = Color.White) {
     val n = nights.last()
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("Alvás", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-        Text(if (n.day == LocalDate.now()) "ma éjjel" else fmtDay(n.day), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline)
-        Chevron()
+        Text(if (n.day == LocalDate.now()) "ma éjjel" else fmtDay(n.day), style = MaterialTheme.typography.bodyMedium)
+        Chevron(Color.White)
     }
-    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-        Stat("alvás", fmtHours(n.asleepS), sizeSp = 36)
-        n.score?.let { Stat("pont, ${scoreLabel(it)}", "$it", sizeSp = 36) }
+    Row(Modifier.padding(top = 8.dp)) {
+        Stat("alvás", fmtHours(n.asleepS), Modifier.weight(1f), sizeSp = 36)
+        n.score?.let { Stat("pont, ${scoreLabel(it)}", "$it", Modifier.weight(1f), sizeSp = 36) }
     }
     if (n.parts.isNotEmpty()) {
         val stages = SleepStage.entries.reversed().filter { n.seconds(it) > 0 }
         Row(Modifier.padding(top = 16.dp).fillMaxWidth().height(16.dp).clip(CircleShape), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            stages.forEach { Box(Modifier.weight(n.seconds(it).toFloat()).fillMaxHeight().background(stageColor(it))) }
+            stages.forEach { Box(Modifier.weight(n.seconds(it).toFloat()).fillMaxHeight().background(stageColor(it, night = true))) }
         }
         Row(Modifier.padding(top = 12.dp)) {
             stages.forEach {
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(10.dp).clip(CircleShape).background(stageColor(it)))
+                        Box(Modifier.size(10.dp).clip(CircleShape).background(stageColor(it, night = true)))
                         Text(it.label, Modifier.padding(start = 6.dp), style = MaterialTheme.typography.bodySmall)
                     }
                     Text(fmtHours(n.seconds(it)), style = MaterialTheme.typography.titleMedium)
@@ -217,14 +224,14 @@ private fun SleepCard(nights: List<Night>, onOpen: () -> Unit) = Panel(Modifier.
     val week = nights.filter { it.day > LocalDate.now().minusDays(7) }
     if (week.size >= 3) Text(
         "Az elmúlt 7 napban átlagosan ${fmtHours(week.map { it.asleepS }.average().toInt())}.",
-        Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline,
+        Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium,
     )
 }
 
 /** Egy életjel egy sorban: név, mit jelent a szokásoshoz képest, és az érték. */
 @Composable
 private fun VitalRow(vital: Vital, readings: List<Reading>, onOpen: () -> Unit) =
-    Row(Modifier.clickable(onClickLabel = "Részletek", onClick = onOpen).padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.clickable(onClickLabel = "Részletek", onClick = onOpen).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         val last = readings.last()
         val verdict = verdict(vital, readings, last.value)
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
@@ -245,8 +252,8 @@ fun DetailPage(title: String, scroll: ScrollState, onClose: () -> Unit, content:
     BackHandler(onBack = onClose)
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Vissza") }
-            Text(title, style = MaterialTheme.typography.headlineSmall)
+            IconButton(onClose, Modifier.offset(x = (-12).dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Vissza") }
+            Text(title, Modifier.offset(x = (-8).dp), style = MaterialTheme.typography.headlineSmall)
         }
         content()
     }
@@ -267,11 +274,7 @@ private fun VitalDetail(vital: Vital, readings: List<Reading>, onClose: () -> Un
     weekVsBefore(readings, LocalDate.now())?.let { (week, before) ->
         Panel {
             Text("Merre tart?", Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                Stat("utolsó 7 nap", vital.format(week))
-                Stat("előtte", vital.format(before))
-                Stat("változás", (if (week >= before) "+" else "−") + vital.format(abs(week - before)))
-            }
+            StatRow("utolsó 7 nap" to vital.format(week), "előtte" to vital.format(before), "változás" to (if (week >= before) "+" else "−") + vital.format(abs(week - before)))
         }
     }
     Panel {
@@ -339,11 +342,10 @@ private fun SleepPanel(nights: List<Night>, back: Int, onBack: (Int) -> Unit) {
             IconButton(enabled = back < nights.size - 1, onClick = { onBack(back + 1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Előző éjszaka") }
             IconButton(enabled = back > 0, onClick = { onBack(back - 1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Következő éjszaka") }
         }
-        Row(Modifier.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            Stat("alvás", fmtHours(n.asleepS))
-            n.score?.let { Stat("pont, ${scoreLabel(it)}", "$it") }
-            if (n.parts.isNotEmpty()) Stat("hatékonyság", "${(n.efficiency * 100).roundToInt()}%")
-        }
+        StatRow(*listOfNotNull(
+            "alvás" to fmtHours(n.asleepS), n.score?.let { "pont, ${scoreLabel(it)}" to "$it" },
+            if (n.parts.isNotEmpty()) "hatékonyság" to "${(n.efficiency * 100).roundToInt()}%" else null,
+        ).toTypedArray(), modifier = Modifier.padding(vertical = 12.dp))
         if (n.parts.isNotEmpty()) Row(Modifier.height(128.dp)) {
             Column(Modifier.width(84.dp)) {
                 SleepStage.entries.forEach { s ->

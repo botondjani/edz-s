@@ -6,12 +6,16 @@ import android.graphics.Canvas
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.RemoteViews
+import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import hu.edzes.data.Activity
 import hu.edzes.data.DONE
 import hu.edzes.data.Planned
 import hu.edzes.model.Workout
+import hu.edzes.model.Goal
+import hu.edzes.model.Race
+import hu.edzes.widget.HealthDay
 import hu.edzes.widget.Widgets
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -71,6 +75,20 @@ class WidgetTest {
         val week = render("widget-het-$suffix", Widgets.week(ctx, planned, listOf(run), today), 350, 130)
         assertEquals("1/4 kész" to "54 p · futás 8,05 km", week.text(R.id.progress) to week.text(R.id.totals))
         render("widget-gyors-$suffix", Widgets.quick(ctx), 350, 92)
+
+        val race = Race("Teszt triatlon", "2027-06-12", listOf(1.5, 40.0, 10.0), Goal(1.4, 70.0, 14.0))
+        val lanes = render("widget-verseny-$suffix", Widgets.race(ctx, race, listOf(run), today), 350, 160)
+        assertEquals(listOf("23", "hét", "Teszt triatlon"), listOf(R.id.number, R.id.unit, R.id.title).map { lanes.text(it) })
+        assertEquals(listOf("0,0 / 6,2 km", "0:00 / 5:10 óra", "8,0 / 62,0 km"), listOf(R.id.swim, R.id.bike, R.id.run).map { lanes.text(it) })
+        assertEquals(13, lanes.findViewById<ProgressBar>(R.id.run_bar).progress)
+        render("widget-vissza-$suffix", Widgets.countdown(ctx, race, today), 170, 84)
+        // Verseny nélkül és a verseny után is ugyanaz a teendő látszik.
+        for (r in listOf(null, race.copy(date = "2026-12-29"))) assertEquals("Add meg a versenyt az appban", render("widget-nincs-verseny-$suffix", Widgets.race(ctx, r, emptyList(), today), 350, 160).text(R.id.title))
+        val health = render("widget-egeszseg-$suffix", Widgets.health(ctx, HealthDay("$today", 7 * 3600 + 1200, 78, 52, 64), today), 350, 84)
+        assertEquals(listOf("7 ó 20 p", "alvás, 78 pont", "52", "64"), listOf(R.id.sleep, R.id.sleep_label, R.id.hr, R.id.hrv).map { health.text(it) })
+        // A tegnapi adat nem számít mainak.
+        val old = render("widget-nincs-adat-$suffix", Widgets.health(ctx, HealthDay("${today.minusDays(1)}", 20_000), today), 350, 84)
+        assertEquals(View.VISIBLE to View.GONE, old.findViewById<View>(R.id.empty).visibility to old.findViewById<View>(R.id.days).visibility)
     }
 
     @Test @Config(sdk = [35], qualifiers = "hu-w411dp-h891dp-420dpi") fun vilagos() = all("vilagos")

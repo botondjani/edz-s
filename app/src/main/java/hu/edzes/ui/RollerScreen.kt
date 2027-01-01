@@ -1,5 +1,6 @@
 package hu.edzes.ui
 
+import androidx.compose.foundation.layout.offset
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -105,7 +106,7 @@ fun RollerScreen(request: RollerRequest, onClose: () -> Unit) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Title("Görgőzés") }
-                IconButton(onClick = onClose) { Icon(Icons.Default.Close, "Bezárás") }
+                IconButton(onClose, Modifier.offset(x = 12.dp)) { Icon(Icons.Default.Close, "Bezárás") }
             }
             if (planned != null) Panel {
                 Text(planned.title, style = MaterialTheme.typography.titleLarge)
@@ -133,9 +134,9 @@ fun RollerScreen(request: RollerRequest, onClose: () -> Unit) {
                     tours = tours - t
                 }) { tourId = t.id }
             }
-            Row {
-                TextButton(enabled = !busy, onClick = { gpx.launch(arrayOf("*/*")) }) { Text("GPX-fájl betöltése") }
-                TextButton(enabled = !busy, onClick = { fromRide = !fromRide }) { Text(if (busy) "Betöltés…" else "Korábbi edzésből") }
+            Links {
+                LinkButton("GPX-fájl betöltése", enabled = !busy) { gpx.launch(arrayOf("*/*")) }
+                LinkButton(if (busy) "Betöltés…" else "Korábbi edzésből", enabled = !busy) { fromRide = !fromRide }
             }
             if (fromRide) PastRoutes { a -> add { buildTour(UUID.randomUUID().toString(), a.title, routeOf(ctx, a)) } }
             tour?.let {

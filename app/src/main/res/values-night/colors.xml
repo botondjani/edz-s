@@ -1,8 +1,8 @@
 <resources>
-    <color name="window_bg">#0C1014</color>
-    <color name="widget_bg">#161C23</color>
-    <color name="widget_text">#EEF2F6</color>
-    <color name="widget_muted">#93A0AE</color>
+    <color name="window_bg">#0A111B</color>
+    <color name="widget_bg">#141F2D</color>
+    <color name="widget_text">#EDF3FA</color>
+    <color name="widget_muted">#94A5B8</color>
     <color name="sport_run">#FF7A4D</color>
     <color name="sport_bike">#5AACFF</color>
     <color name="sport_indoor">#FF86B5</color>
@@ -12,4 +12,6 @@
     <color name="sport_walk">#B2CF57</color>
     <color name="sport_hiit">#FFC857</color>
     <color name="sport_other">#9FB2C6</color>
+    <color name="on_sport">#070C14</color>
+    <color name="widget_primary">#9CCBFF</color>
 </resources>

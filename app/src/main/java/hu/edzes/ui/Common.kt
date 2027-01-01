@@ -1,5 +1,7 @@
 package hu.edzes.ui
 
+import androidx.compose.ui.graphics.Color
+import hu.edzes.model.Step
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -133,18 +135,20 @@ fun Title(text: String) = Text(text, style = MaterialTheme.typography.headlineLa
 @Composable
 fun Section(text: String) = Text(text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
 
-/** Az edzés szerkezete oszlopokban: szélesség = hossz, magasság = intenzitás (célzóna). */
+/** Az edzés szerkezete oszlopokban: szélesség = hossz, magasság = intenzitás (célzóna). color: színes kártyán a zónaszínek helyett. */
 @Composable
-fun WorkoutShape(workout: Workout, modifier: Modifier = Modifier, current: Int? = null) {
+fun WorkoutShape(workout: Workout, modifier: Modifier = Modifier, current: Int? = null, color: Color? = null) {
     val steps = remember(workout) { workout.steps().filter { !it.manual } }
     if (steps.size < 2) return
+    fun zoneOf(s: Step) = if (s.rest) 1 else targetZone(s.info) ?: if (s.distanceM != null) 4 else 2
+    val top = steps.maxOf(::zoneOf)   // a legkeményebb szakasz tölti ki a magasságot, így fölötte nem marad üres hely
     Row(modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         steps.forEachIndexed { i, s ->
-            val zone = if (s.rest) 1 else targetZone(s.info) ?: if (s.distanceM != null) 4 else 2
+            val zone = zoneOf(s)
             val seconds = s.durationS?.toFloat() ?: (s.distanceM!! * 0.36f)   // táv: 6:00/km-rel becsülve, csak a rajzhoz
             Box(
-                Modifier.weight(seconds.coerceAtLeast(1f)).fillMaxHeight(0.2f + 0.16f * zone).clip(RoundedCornerShape(3.dp))
-                    .background(ZONE_COLORS[zone].copy(alpha = if (current != null && i < current) 0.35f else 1f)),
+                Modifier.weight(seconds.coerceAtLeast(1f)).fillMaxHeight((0.2f + 0.16f * zone) / (0.2f + 0.16f * top)).clip(RoundedCornerShape(3.dp))
+                    .background((color ?: ZONE_COLORS[zone]).copy(alpha = if (current != null && i < current) 0.35f else 1f)),
             )
         }
     }
@@ -177,7 +181,7 @@ fun PlannedMenu(p: Planned, onStart: (Workout, Long?) -> Unit, workout: Workout)
 fun PlannedCard(p: Planned, onStart: (Workout, Long?) -> Unit, showDate: Boolean = false) {
     val workout = remember(p.workoutJson) { p.workout() }
     Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
-        Row(Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             SportBadge(p.sport, filled = p.status == DONE)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 val state = when (p.status) { DONE -> "Kész"; SKIPPED -> "Kihagyva"; else -> null }

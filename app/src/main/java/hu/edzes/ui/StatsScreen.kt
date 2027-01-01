@@ -1,5 +1,8 @@
 package hu.edzes.ui
 
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.fillMaxSize
@@ -137,14 +140,18 @@ private fun Note(text: String) = Text(text, Modifier.padding(top = 8.dp), style 
 private fun WeekCard(byWeek: List<List<Activity>>) = Panel {
     val week = byWeek.last()
     CardTitle("Ez a hét")
-    Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-        Stat("edzésidő", fmtHours(week.sumOf { it.durationS }), sizeSp = 32)
-        Stat("edzés", "${week.size}", sizeSp = 32)
+    // Az idő két oszlopnyi, így az „edzés” a távok harmadik oszlopa fölött áll.
+    Row {
+        Stat("edzésidő", fmtHours(week.sumOf { it.durationS }), Modifier.weight(2f), sizeSp = 34)
+        Stat("edzés", "${week.size}", Modifier.weight(1f), sizeSp = 34)
     }
     val distances = listOf("swim" to "km úszás", "bike" to "km bringa", "run" to "km futás").mapNotNull { (sport, label) ->
-        week.filter { it.sport == sport }.sumOf { it.distanceM ?: 0.0 }.takeIf { it > 0 }?.let { label to kmText(it) }
+        week.filter { it.sport == sport }.sumOf { it.distanceM ?: 0.0 }.takeIf { it > 0 }?.let { Triple(sport, label, kmText(it)) }
     }
-    if (distances.isNotEmpty()) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) { distances.forEach { (label, km) -> Stat(label, km) } }
+    if (distances.isNotEmpty()) Row(Modifier.padding(top = 8.dp)) {
+        distances.forEach { (sport, label, km) -> Stat(label, km, Modifier.weight(1f).padding(end = 8.dp), color = sportColor(sport)) }
+        repeat(3 - distances.size) { Spacer(Modifier.weight(1f)) }
+    }
     // Csak akkor hasonlítunk, ha a megelőző négy hétnél régebbről is van adat.
     val before = byWeek.dropLast(1).takeLast(4)
     if (byWeek.dropLast(5).any { it.isNotEmpty() })
@@ -162,8 +169,14 @@ private fun WeeksCard(byWeek: List<List<Activity>>, firstWeek: LocalDate) = Pane
         Text(fmtHours(week.sumOf { it.durationS }), Modifier.weight(1f), style = numberStyle(26))
         Text("${monday.format(DATE)} – ${monday.plusDays(6).format(DATE)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline)
     }
-    StackedBars(byWeek.map { w -> listOf(w.sumOf { it.durationS }.toFloat()) }, listOf(MaterialTheme.colorScheme.primary), weekLabels(firstWeek), picked) { picked = it }
-    sportTotals(week).forEach { DetailRow(sportName(it.sport), fmtHours(it.durationS)) }
+    val sports = sportTotals(byWeek.flatten()).map { it.sport }   // alul a legtöbb idővel bíró sport
+    StackedBars(byWeek.map { w -> sports.map { s -> w.filter { it.sport == s }.sumOf { it.durationS }.toFloat() } }, sports.map { sportColor(it) }, weekLabels(firstWeek), picked) { picked = it }
+    sportTotals(week).forEach {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(12.dp).clip(CircleShape).background(sportColor(it.sport)))
+            DetailRow(sportName(it.sport), fmtHours(it.durationS), modifier = Modifier.padding(start = 12.dp))
+        }
+    }
     Note(if (week.isEmpty()) "Ezen a héten nem volt edzés." else "Koppints egy oszlopra a hét részleteihez.")
 }
 
@@ -213,7 +226,7 @@ private fun SportsCard(activities: List<Activity>, today: LocalDate) = Panel {
     if (totals.isEmpty()) Note("Ebben az időszakban nincs edzés.")
     totals.forEach { t ->
         Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            SportBadge(t.sport, 40.dp)
+            SportBadge(t.sport, 40.dp, filled = true)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(sportName(t.sport), style = MaterialTheme.typography.titleMedium)
                 val extra = listOfNotNull("${t.count} edzés", "${t.elevM.toInt()} m emelkedés".takeIf { t.elevM >= 1 }, "${kmText(t.virtualM)} km virtuális".takeIf { t.virtualM > 0 })
@@ -266,14 +279,14 @@ private fun ZoneDetail(byWeek: List<List<Activity>>, firstWeek: LocalDate, maxHr
 @Composable
 private fun FormDetail(form: List<Form>, today: LocalDate, onClose: () -> Unit) = DetailPage("Forma", rememberScrollState(), onClose) {
     val fitnessColor = MaterialTheme.colorScheme.primary
-    val fatigueColor = sportColor("bike")
+    val fatigueColor = MaterialTheme.colorScheme.tertiary
     val now = form.last()
     Panel {
         CardTitle("Edzettség és fáradtság")
-        Row(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            Stat("edzettség", "${now.fitness.toInt()}", color = fitnessColor)
-            Stat("fáradtság", "${now.fatigue.toInt()}", color = fatigueColor)
-            Stat("forma", "${now.form.toInt()}".replace('-', '−'))
+        Row(Modifier.padding(bottom = 8.dp)) {
+            Stat("edzettség", "${now.fitness.toInt()}", Modifier.weight(1f), color = fitnessColor)
+            Stat("fáradtság", "${now.fatigue.toInt()}", Modifier.weight(1f), color = fatigueColor)
+            Stat("forma", "${now.form.toInt()}".replace('-', '−'), Modifier.weight(1f))
         }
         fun line(values: List<Double>) = values.mapIndexed { i, v -> i / (form.size - 1f) to v.toFloat() }
         LineChart(
@@ -306,7 +319,7 @@ private fun ShareCard() = Panel {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(4, 12, 26).forEach { w -> FilterChip(weeks == w, onClick = { weeks = w }, label = { Text("$w hét") }) }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = { scope.launch { shareReport(ctx, buildReport(ctx, weeks)) } }) { Text("Megosztás Claude-dal") }
         FilledTonalButton(onClick = {
             scope.launch {

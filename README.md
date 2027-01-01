@@ -27,7 +27,7 @@ Személyes, offline-first Android edzésapp. Nincs saját szerver: minden adat a
 - **Erősítés**: a sorozatnál látszik a legutóbbi alkalom és egy javaslat a mai ismétlésszámra; a tervet nem írja át.
 - **Saját rekordok** (Statisztika): leggyorsabb 1, 5, 10 km, leghosszabb távok, gyakorlatonként a legjobb sorozat. Edzés után jelzi az újat, de csak
   ha biztos: ha egy útvonal nélküli korábbi futás gyorsabb lehetett, nem állítja.
-- **Alvás a táblázatba**: a táblázat scriptjét egyszer ki kell egészíteni, lásd [`docs/alvas-script.md`](docs/alvas-script.md).
+- **Alvás a táblázatba**: a táblázat scriptjét egyszer ki kell egészíteni, lásd [`docs/tabla-script.md`](docs/tabla-script.md).
 - **Élő pulzus**: Bluetooth LE pulzusszolgáltatásból (mellkaspánt, vagy pulzust megosztó karkötő). Fitbit Airnél a
   Google Health appban: Kapcsolatok → eszköz → Share heart rate → Get started. Beállítások → „Pulzusmérő próba”
   edzés nélkül megmutatja, megtalálja-e az app.

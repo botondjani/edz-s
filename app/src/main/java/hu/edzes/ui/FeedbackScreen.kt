@@ -88,7 +88,7 @@ fun FeedbackScreen(activityId: Long, onDone: () -> Unit) {
     BackHandler(onBack = onDone)
     Surface(Modifier.fillMaxSize()) {
         Column(
-            Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
+            Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             activity?.let { a ->

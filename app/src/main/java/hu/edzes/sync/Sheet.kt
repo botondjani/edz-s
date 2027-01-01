@@ -1,5 +1,9 @@
 package hu.edzes.sync
 
+import hu.edzes.data.Races
+import hu.edzes.model.Race
+import hu.edzes.widget.HealthDay
+import kotlinx.serialization.json.decodeFromJsonElement
 import android.content.Context
 import androidx.core.content.edit
 import hu.edzes.dao
@@ -79,12 +83,15 @@ object Sheet {
             if (health != null) put("alvas", JsonArray(nights(health, today.minusDays(DAYS))))
         }
         val answer = post(config.url, body.toString())
-        val (rows, errors) = parsePlan(answer)
+        val (rows, planErrors) = parsePlan(answer)
+        val race = runCatching { parseRace(answer) }
+        race.onSuccess { new -> if (new != null) Races.save(ctx, new, sheet = true) else Races.load(ctx)?.takeIf { it.sheet }?.let { Races.save(ctx, it.race) } }
+        val errors = planErrors + listOfNotNull("verseny".takeIf { race.isFailure })
         val (upserts, deletes) = planChanges(planned, rows, today.minusDays(DAYS).toEpochDay(), ctx.prefs.getStringSet("sheet_seen", emptySet())!!)
         upserts.filter { it.id == 0L }.takeIf { it.isNotEmpty() }?.let { dao.insertPlanned(it) }
         upserts.filter { it.id != 0L }.forEach { dao.update(it) }
         // Hibás sornál nem törlünk: lehet, hogy épp egy meglévő edzés sora romlott el.
-        if (errors.isEmpty()) deletes.forEach { dao.deletePlanned(it.id) }
+        if (planErrors.isEmpty()) deletes.forEach { dao.deletePlanned(it.id) }
         ctx.prefs.edit { putStringSet("sheet_seen", rows.map(::key).toSet()) }
         // Ha az edzés már megvolt, mielőtt a terv megérkezett volna, most párosítjuk.
         if (upserts.isNotEmpty()) dao.activitiesSince(since).filter { a -> !a.hidden && planned.none { it.activityId == a.id } }.forEach { matchPlan(dao, it) }
@@ -95,6 +102,7 @@ object Sheet {
     private suspend fun sleep(ctx: Context): Health? = try {
         var health: Health? = null
         if (Hc.available(ctx)) withContext(Dispatchers.Main) { Hc(ctx).health { health = it.health } }
+        health?.let { HealthDay.save(ctx, it) }
         health
     } catch (e: CancellationException) {
         throw e
@@ -129,6 +137,10 @@ object Sheet {
         zoneSeconds(a.hrHist, maxHr)?.let { z -> put("zonak", (1..5).joinToString(" ") { "Z$it:${z[it] / 60}" }) }
         f?.let { put("nehezseg", it.difficulty); it.note?.let { n -> put("megjegyzes", n) } }
     }
+
+    /** A verseny, ha a script küldi; a mezői ugyanazok, mint a Race-éi. Hibás adatnál kivételt dob. */
+    fun parseRace(answer: String): Race? = Json.parseToJsonElement(answer).jsonObject["verseny"]?.takeIf { it is JsonObject }
+        ?.let { json.decodeFromJsonElement<Race>(it) }?.also { r -> r.day; r.test?.let(LocalDate::parse); require(r.legsKm.size == 3) }
 
     /** A táblázat jóváhagyott sorai, és a hibás sorok oka. A hibás sort kihagyjuk, hogy a többi attól még megérkezzen. */
     fun parsePlan(answer: String): Pair<List<Planned>, List<String>> {

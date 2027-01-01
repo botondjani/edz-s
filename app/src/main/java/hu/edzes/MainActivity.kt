@@ -1,5 +1,6 @@
 package hu.edzes
 
+import hu.edzes.ui.SettingsPage
 import android.app.PendingIntent
 import android.app.PictureInPictureParams
 import android.app.RemoteAction
@@ -68,6 +69,13 @@ object UiState {
     /** Növeljük, ha a Strava kapcsolat állapota változik. */
     var stravaTick by mutableIntStateOf(0)
     var settings by mutableStateOf(false)
+    /** A Beállítások megnyitott aloldala; null: a főoldala. */
+    var settingsPage by mutableStateOf<SettingsPage?>(null)
+    private var direct = false
+
+    /** Egy beállítás közvetlenül egy kártyáról: visszalépéskor is oda jutsz vissza. */
+    fun openSetting(page: SettingsPage) { settingsPage = page; settings = true; direct = true }
+    fun closePage() { settingsPage = null; if (direct) settings = false; direct = false }
     /** Widgetről kért indítás: "planned:<id>" vagy "sport:<sport>". */
     var startRequest by mutableStateOf<String?>(null)
     /** Nem null: a görgőzés előtti képernyő látszik. */

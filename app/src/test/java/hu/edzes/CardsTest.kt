@@ -12,6 +12,13 @@ import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import hu.edzes.data.Races
+import hu.edzes.model.Goal
+import hu.edzes.model.Race
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
@@ -73,12 +80,13 @@ class CardsTest {
     private fun plan(id: Long) = runBlocking { dao.plannedById(id) }!!
 
     /** Ha egy másik teszt félbeszakadt, a megnyitott képernyője ne maradjon itt. */
-    @Before fun home() { UiState.settings = false; UiState.entry = false; UiState.roller = null; UiState.pip = false }
+    @Before fun home() { UiState.settings = false; UiState.settingsPage = null; UiState.entry = false; UiState.roller = null; UiState.pip = false }
 
     /** A beolvasott egészségadat közös a tesztek közt: üresen adjuk tovább. */
     @After fun clear() {
         HealthData.read = { _, onChange -> onChange(HealthState(loading = false)) }
         HealthData.state.value = HealthState()
+        Races.save(rule.activity, null)
     }
 
     @Test fun `konnyebb nap es visszavonas`() {
@@ -147,6 +155,78 @@ class CardsTest {
         shown("Új rekord")
         shown("15 kg × 9")
         captureScreenRoboImage("build/outputs/roborazzi/uj-rekord.png")
+    }
+
+    private val race = Race("Teszt triatlon", today.plusDays(100).toString(), listOf(1.5, 40.0, 10.0), Goal(1.4, 70.0, 14.0), today.plusDays(50).toString())
+    private val health = HealthState(Health(
+        (6L downTo 0L).map { d -> today.minusDays(d).atTime(6, 50).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli().let { Night(it - 11 * 3_600_000, it, emptyList()) } },
+        mapOf(Vital.RESTING_HR to (10L downTo 0L).map { Reading(today.minusDays(it), 52.0 + it % 2) }, Vital.HRV to (10L downTo 0L).map { Reading(today.minusDays(it), 61.0 + it % 3) }),
+    ), loading = false)
+
+    /** Sok adattal és hosszú szövegekkel: kis kijelzőn, nagyított betűvel és sötétben se csússzon el semmi. */
+    private fun tour(suffix: String, scale: Float = 1f) {
+        fun day(ago: Long) = today.minusDays(ago).atTime(0, 1).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        runBlocking {
+            listOf(
+                Activity(source = "app", sport = "run", title = "Hosszú futás az erdőben", startMs = day(0) + 1, durationS = 7384, distanceM = 18_420.0, avgHr = 148, calories = 1240),
+                Activity(source = "app", sport = "bike", title = "Tekerés", startMs = day(1), durationS = 11_820, distanceM = 84_300.0, avgHr = 131),
+                Activity(source = "app", sport = "swim", title = "Úszás", startMs = day(2), durationS = 2700, distanceM = 1500.0),
+                Activity(source = "app", sport = "strength", title = "Otthoni erő", startMs = day(9), durationS = 2400),
+                Activity(source = "app", sport = "bike", title = "Tekerés", startMs = day(16), durationS = 5400, distanceM = 30_000.0),
+            ).forEach { dao.insert(it) }
+        }
+        Races.save(rule.activity, race)
+        HealthData.read = { _, onChange -> onChange(health) }
+        await { HealthData.refresh(rule.activity); HealthData.state.value === health }
+        plan(Workout("Résztávos úszás", "swim", target = "1300 m", notes = "Nyugodtan, a technikára figyelve"), today)
+        plan(Workout("Könnyű futás", "run", target = "8 km · Z2"), today.plusDays(1))
+        show { CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) { EdzesApp() } }
+        fun shot(name: String) { rule.waitForIdle(); captureScreenRoboImage("build/outputs/roborazzi/$name-$suffix.png") }
+        shown("Már megcsináltam")
+        shot("uj-ma")
+        rule.onNodeWithText("Már megcsináltam").performScrollTo().performClick()
+        shown("1300")   // a terv szerinti táv előre be van írva
+        rule.onNodeWithText("Mégse").performScrollTo().performClick()
+        rule.onNodeWithText("Teszt triatlon").performScrollTo()
+        rule.onNodeWithText("Ez a hét").performScrollTo()
+        shot("uj-ma-verseny")
+        rule.onNodeWithText("Következő edzés").performScrollTo()
+        shot("uj-ma-lent")
+        rule.onNodeWithText("Teszt triatlon").performScrollTo().performClick()
+        shown("A verseny távjai")
+        shot("uj-verseny")
+        rule.onNodeWithText("Verseny és célok módosítása").performScrollTo().performClick()
+        shown("Heti cél")
+        shot("uj-verseny-beallitas")
+        rule.onNodeWithContentDescription("Vissza").performScrollTo().performClick()
+        shown("Már megcsináltam")   // a kártyáról nyitott beállítás oda is lép vissza
+        rule.onNodeWithText("Edzések").performClick(); shown("Edzés indítása most"); shot("uj-edzesek")
+        rule.onNodeWithText("Statisztika").performClick(); shown("Edzésidő hetente"); shot("uj-statisztika")
+        rule.onNodeWithText("Egészség").performClick(); shown("Életjelek"); shot("uj-egeszseg")
+        rule.activity.runOnUiThread { UiState.settings = true }
+        shown("Kapcsolatok"); shot("uj-beallitasok")
+        for ((i, title) in listOf("Pulzus és mérés", "Hang edzés közben", "Strava", "Widgetek", "Mentés és visszaállítás").withIndex()) {
+            rule.onNodeWithText(title).performScrollTo().performClick()
+            rule.onNodeWithContentDescription("Vissza").assertExists()
+            shot("uj-beallitas-$i")
+            rule.onNodeWithContentDescription("Vissza").performScrollTo().performClick()
+            shown("Kapcsolatok")
+        }
+        rule.activity.runOnUiThread { UiState.settings = false }
+    }
+
+    @Test fun `atnezes vilagos`() = tour("vilagos")
+    @Test @Config(qualifiers = "hu-w411dp-h891dp-night-420dpi") fun `atnezes sotet`() = tour("sotet")
+    @Test @Config(qualifiers = "hu-w360dp-h740dp-420dpi") fun `atnezes kicsi nagy betuvel`() = tour("nagybetu", 1.3f)
+
+    @Test fun `uszas terv szerint`() {
+        show { PlayerScreen(PlayerState(Workout("Úszás", "swim", target = "1300 m"), 0, 0, null, null, 0, 1_800_000, 0.0, false, false, 0.0)) }
+        shown("Terv: 1300 m")
+        captureScreenRoboImage("build/outputs/roborazzi/uszas-terv.png")
+        rule.onNodeWithText("Befejezés").performClick()
+        shown("A terv szerinti táv van beírva")
+        rule.onNodeWithText("1300").assertExists()
+        captureScreenRoboImage("build/outputs/roborazzi/uszas-befejezes.png")
     }
 
     @Test fun `kis ablak valodi meretben`() {

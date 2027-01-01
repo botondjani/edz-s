@@ -7,6 +7,6 @@
         <ImageView android:id="@+id/icon_bg" android:layout_width="match_parent" android:layout_height="match_parent"
             android:src="@drawable/widget_circle" android:tint="@color/sport_run" android:importantForAccessibility="no" />
         <ImageView android:id="@+id/icon" android:layout_width="18dp" android:layout_height="18dp" android:layout_gravity="center"
-            android:src="@drawable/ic_run" android:tint="@color/widget_bg" android:importantForAccessibility="no" />
+            android:src="@drawable/ic_run" android:tint="@color/on_sport" android:importantForAccessibility="no" />
     </FrameLayout>
 </LinearLayout>

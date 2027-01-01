@@ -107,6 +107,24 @@
         </provider>
 
         <!-- Kezdőképernyő-widgetek -->
+        <receiver android:name=".widget.RaceWidget" android:exported="false" android:label="@string/widget_race">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_race" />
+        </receiver>
+        <receiver android:name=".widget.CountdownWidget" android:exported="false" android:label="@string/widget_countdown">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_countdown" />
+        </receiver>
+        <receiver android:name=".widget.HealthWidget" android:exported="false" android:label="@string/widget_health">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_health" />
+        </receiver>
         <receiver android:name=".widget.TodayWidget" android:exported="false" android:label="@string/widget_today">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

@@ -1,5 +1,6 @@
 package hu.edzes.ui
 
+import hu.edzes.model.swimMeters
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -93,7 +94,7 @@ private fun CountdownScreen(state: PlayerState) {
     Surface(Modifier.fillMaxSize(), color = sportColor(state.workout.sport).copy(alpha = 0.16f).compositeOver(MaterialTheme.colorScheme.background)) {
         Column(Modifier.safeDrawingPadding().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.weight(1f))
-            SportBadge(state.workout.sport, 72.dp)
+            SportBadge(state.workout.sport, 72.dp, filled = true)
             Text(state.workout.title, Modifier.padding(top = 16.dp), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
             state.step?.let { Text("Kezdés: " + "${it.title} ${it.info}".trim(), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center) }
             BigNumber("${state.startsInS}")
@@ -133,7 +134,7 @@ fun PlayerScreen(state: PlayerState) {
     Surface(Modifier.fillMaxSize(), color = tint.compositeOver(MaterialTheme.colorScheme.background)) {
         Column(Modifier.safeDrawingPadding().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SportBadge(state.workout.sport, 36.dp)
+                SportBadge(state.workout.sport, 36.dp, filled = true)
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Text(state.workout.title, style = MaterialTheme.typography.titleMedium, maxLines = 1)
                     state.remainingS?.let { Text("még ${fmtClock(it)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline) }
@@ -167,10 +168,10 @@ fun PlayerScreen(state: PlayerState) {
     if (swapping) (step?.exercise ?: state.next?.exercise)?.let { SwapDialog(it) { swapping = false } }
     // Virtuális túrán a táv a megtett útvonal, azt nem írjuk át kézzel.
     if (finishing && indoor && state.tour == null) Surface(Modifier.fillMaxSize()) {
-        Column(Modifier.safeDrawingPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.safeDrawingPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("Edzés befejezése", style = MaterialTheme.typography.headlineMedium)
             val estimate = state.totalDistM.takeIf { state.gear != null && it >= 100 }
-            ManualEntry(state.workout.sport, (state.totalMs / 1000).toInt(), estimateM = estimate, onDismiss = { finishing = false }, onDiscard = { Player.finish(save = false) }) { s, m, _ ->
+            ManualEntry(state.workout.sport, (state.totalMs / 1000).toInt(), estimateM = estimate, plannedM = state.workout.swimMeters(), onDismiss = { finishing = false }, onDiscard = { Player.finish(save = false) }) { s, m, _ ->
                 // Az átírt (vagy kitörölt) táv a becslés helyére lép.
                 Player.finish(save = true, s, if (m == estimate) null else m ?: 0.0)
             }
@@ -206,7 +207,7 @@ private fun ColumnScope.PlayerBody(state: PlayerState, entered: MutableMap<Strin
     } else if (step == null && cardio) {
         // Szabad futás/kerékpár, vagy a szakaszok elfogytak: a fő szám az eltelt idő.
         BigNumber(fmtClock(state.totalMs / 1000))
-        Text(if (state.stepCount == 0) state.workout.target ?: "Szabad edzés" else "Minden szakasz kész", style = MaterialTheme.typography.titleMedium)
+        Text(if (state.stepCount == 0) state.workout.swimMeters()?.let { "Terv: $it m" } ?: state.workout.target ?: "Szabad edzés" else "Minden szakasz kész", style = MaterialTheme.typography.titleMedium)
     } else if (step == null) {
         Text(
             if (state.stepCount == 0) "Szabad edzés" else "Minden lépés kész",
@@ -338,18 +339,19 @@ private fun StatusLine(state: PlayerState) {
 /**
  * Idő és táv beírása ott, ahol a telefon nem tud távot mérni. measuredS: a mért idő; ha null, az egészet utólag írjuk be,
  * ekkor a kezdés is kell, hogy az óra adataival ugyanaz az edzés legyen. estimateM: becsült táv, amit át lehet írni.
+ * plannedM: a tervezett úszás, előre beírva.
  */
 @Composable
-fun ManualEntry(sport: String, measuredS: Int?, modifier: Modifier = Modifier, estimateM: Double? = null, date: LocalDate = LocalDate.now(), onDismiss: () -> Unit, onDiscard: (() -> Unit)? = null, onSave: (Int, Double?, Long?) -> Unit) {
+fun ManualEntry(sport: String, measuredS: Int?, modifier: Modifier = Modifier, estimateM: Double? = null, plannedM: Int? = null, date: LocalDate = LocalDate.now(), onDismiss: () -> Unit, onDiscard: (() -> Unit)? = null, onSave: (Int, Double?, Long?) -> Unit) {
     val before = remember { measuredS?.let { ((it + 30) / 60).toString() }.orEmpty() }
     var minutes by remember { mutableStateOf(before) }
-    val guess = remember { estimateM?.let(::kmText).orEmpty() }
+    val guess = remember { plannedM?.toString() ?: estimateM?.let(::kmText).orEmpty() }
     var distance by remember { mutableStateOf(guess) }
     var start by remember { mutableStateOf("") }
     val swim = sport == "swim"
     // Ha az időhöz nem nyúltak, a mért másodpercek maradnak.
     val seconds = if (measuredS != null && minutes == before) measuredS else minutes.toKg()?.takeIf { it > 0 }?.let { (it * 60).toInt() }
-    val meters = if (guess.isNotEmpty() && distance == guess) estimateM else distance.toKg()?.takeIf { it > 0 }?.let { if (swim) it else it * 1000 }
+    val meters = if (estimateM != null && distance == guess) estimateM else distance.toKg()?.takeIf { it > 0 }?.let { if (swim) it else it * 1000 }
     val from = runCatching { LocalTime.parse(start.trim().replace('.', ':').padStart(5, '0')) }.getOrNull()
         ?.let { date.atTime(it).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
         ?.takeIf { seconds != null && System.currentTimeMillis() - it >= seconds * 1000L }
@@ -357,13 +359,14 @@ fun ManualEntry(sport: String, measuredS: Int?, modifier: Modifier = Modifier, e
         if (measuredS == null) OutlinedTextField(start, { start = it }, Modifier.fillMaxWidth(), label = { Text("Kezdés (pl. 18:30)") }, singleLine = true)
         NumberField("Idő (perc)", minutes, Modifier.fillMaxWidth(), decimal = true) { minutes = it }
         if (isCardio(sport)) NumberField(if (swim) "Táv (méter)" else if (estimateM != null) "Táv (km, becsült)" else "Táv (km, nem kötelező)", distance, Modifier.fillMaxWidth(), decimal = !swim) { distance = it }
+        if (plannedM != null) Text("A terv szerinti táv van beírva. Írd át, ha mást úsztál.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Button(
             onClick = { onSave(seconds!!, meters, from) }, Modifier.fillMaxWidth().height(56.dp),
             enabled = seconds != null && (distance.isBlank() || meters != null) && (measuredS != null || from != null),
         ) { Text("Mentés", style = MaterialTheme.typography.titleMedium) }
-        Row {
-            TextButton(onClick = onDismiss) { Text(if (measuredS != null) "Folytatom" else "Mégse") }
-            onDiscard?.let { TextButton(onClick = it) { Text("Elvetés") } }
+        Links {
+            LinkButton(if (measuredS != null) "Folytatom" else "Mégse", onClick = onDismiss)
+            onDiscard?.let { LinkButton("Elvetés", onClick = it) }
         }
     }
 }

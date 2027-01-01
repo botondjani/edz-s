@@ -1,15 +1,26 @@
 <resources>
-    <color name="window_bg">#F1F4F7</color>
+    <color name="window_bg">#EDF3F9</color>
     <color name="widget_bg">#FFFFFF</color>
-    <color name="widget_text">#11161C</color>
-    <color name="widget_muted">#5E6A77</color>
-    <color name="sport_run">#C63D12</color>
-    <color name="sport_bike">#1765C0</color>
-    <color name="sport_indoor">#A8326E</color>
-    <color name="sport_swim">#0A757B</color>
-    <color name="sport_strength">#6440CC</color>
-    <color name="sport_football">#1B7A3A</color>
-    <color name="sport_walk">#566F12</color>
-    <color name="sport_hiit">#7D5800</color>
-    <color name="sport_other">#45566A</color>
+    <color name="widget_text">#0E1824</color>
+    <color name="widget_muted">#566676</color>
+    <color name="sport_run">#D4400D</color>
+    <color name="sport_bike">#1467D2</color>
+    <color name="sport_indoor">#C02F7C</color>
+    <color name="sport_swim">#007F8C</color>
+    <color name="sport_strength">#6B41DB</color>
+    <color name="sport_football">#157F3C</color>
+    <color name="sport_walk">#5A7510</color>
+    <color name="sport_hiit">#946200</color>
+    <color name="sport_other">#4A5C72</color>
+    <color name="on_sport">#FFFFFF</color>
+    <color name="widget_primary">#173A63</color>
+    <!-- A verseny és az éjszaka widgetje sötét és világos módban is ugyanaz. -->
+    <color name="race_bg">#10284A</color>
+    <color name="night_bg">#26265E</color>
+    <color name="on_dark">#FFFFFF</color>
+    <color name="on_dark_muted">#C3D2E5</color>
+    <color name="on_dark_track">#33FFFFFF</color>
+    <color name="on_dark_swim">#2FCBD1</color>
+    <color name="on_dark_bike">#5AACFF</color>
+    <color name="on_dark_run">#FF7A4D</color>
 </resources>

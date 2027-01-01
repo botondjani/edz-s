@@ -5,4 +5,10 @@
     <string name="widget_week_info">Mi van kész és mi van hátra a héten</string>
     <string name="widget_quick">Gyorsindítás</string>
     <string name="widget_quick_info">Szabad edzés indítása egy koppintással</string>
+    <string name="widget_race">Verseny</string>
+    <string name="widget_race_info">Mennyi van a versenyig, és hol tartasz a havi célban</string>
+    <string name="widget_countdown">Visszaszámláló</string>
+    <string name="widget_countdown_info">Mennyi van a versenyig, kicsiben</string>
+    <string name="widget_health">Hogy vagy ma?</string>
+    <string name="widget_health_info">A mai alvásod, nyugalmi pulzusod és HRV-d</string>
 </resources>

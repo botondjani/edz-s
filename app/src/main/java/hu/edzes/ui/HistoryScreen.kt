@@ -1,5 +1,7 @@
 package hu.edzes.ui
 
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material3.LocalContentColor
 import hu.edzes.model.minuteTicks
 import hu.edzes.model.isRide
 import hu.edzes.model.PACE_STEPS
@@ -92,18 +94,18 @@ fun fmtHours(s: Int) = if (s >= 3600) "${s / 3600} ó ${s % 3600 / 60} p" else "
 
 /** A fő adatok, fontossági sorrendben, legfeljebb négy: táv, tempó, idő, pulzus; táv nélkül kalória is. */
 fun mainStats(a: Activity): List<Pair<String, String>> = listOfNotNull(
-    a.distanceM?.takeIf { it > 0 }?.let { "táv" to fmtKm(it) },
+    a.distanceM?.takeIf { it > 0 }?.let { "km" to "%.2f".format(HU, it / 1000) },
     a.distanceM?.takeIf { it > 0 && hasPace(a.sport) }?.let { paceUnit(a.sport) to fmtPace((a.durationS / (it / 1000)).toInt(), a.sport) },
     "idő" to fmtClock(a.durationS.toLong()),
     a.avgHr?.let { "átlagpulzus" to "$it" },
     a.calories?.let { "kcal" to "$it" },
 ).take(4)
 
-/** A fő számok egy sorban. */
+/** A fő számok egy sorban; a táv a sport színével. */
 @Composable
 fun StatGrid(a: Activity, modifier: Modifier = Modifier, sizeSp: Int = 22) = Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     val stats = mainStats(a)
-    stats.forEach { (label, value) -> Stat(label, value, Modifier.weight(1f), sizeSp) }
+    stats.forEach { (label, value) -> Stat(label, value, Modifier.weight(1f), sizeSp, if (label == "km") sportColor(a.sport) else LocalContentColor.current) }
     repeat(3 - stats.size) { Spacer(Modifier.weight(1f)) }
 }
 
@@ -112,7 +114,7 @@ fun StatGrid(a: Activity, modifier: Modifier = Modifier, sizeSp: Int = 22) = Row
 fun ActivityCard(a: Activity, onClick: () -> Unit) = Surface(onClick, Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
     Column(Modifier.padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            SportBadge(a.sport)
+            SportBadge(a.sport, filled = true)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(a.title, style = MaterialTheme.typography.titleMedium)
                 Text(fmtDay(dayOf(a.startMs)) + if (a.estimated) " · becsült táv" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -226,12 +228,12 @@ fun ActivityDialog(a: Activity, onDismiss: () -> Unit) {
             // Ez görgetés közben is fent marad.
             Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    SportBadge(a.sport, 44.dp)
+                    SportBadge(a.sport, filled = true)
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
                         Text(a.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(Instant.ofEpochMilli(a.startMs).atZone(ZoneId.systemDefault()).format(TIME_FORMAT), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
                     }
-                    IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, "Edzés bezárása") }
+                    IconButton(onDismiss, Modifier.offset(x = 12.dp)) { Icon(Icons.Default.Close, "Edzés bezárása") }
                 }
                 StatGrid(a, Modifier.padding(vertical = 12.dp))
             }
@@ -337,31 +339,31 @@ fun ActivityDialog(a: Activity, onDismiss: () -> Unit) {
                     "Törléskor csak ebből az appból tűnik el; a Stravában és a Health Connectben megmarad.",
                     Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall,
                 )
-                FlowRow(Modifier.padding(top = 16.dp)) {
+                Links(Modifier.padding(top = 8.dp)) {
                     when {
-                        a.stravaId != null -> TextButton(onClick = {
+                        a.stravaId != null -> LinkButton("Megnyitás Stravában") {
                             ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.strava.com/activities/${a.stravaId}")))
-                        }) { Text("Megnyitás Stravában") }
-                        stravaConnected -> TextButton(enabled = !busy, onClick = {
+                        }
+                        stravaConnected -> LinkButton(if (busy) "Feltöltés…" else "Feltöltés Stravára", enabled = !busy) {
                             if (a.needsRoute) routeConsent.launch(a.hcId!!)
                             else upload({ Sync.upload(ctx.applicationContext, a.copy(stravaError = null), force = true) }) {
                                 if (ctx.dao.activity(a.id)?.needsRoute == true) routeConsent.launch(a.hcId!!)
                             }
-                        }) { Text(if (busy) "Feltöltés…" else "Feltöltés Stravára") }
+                        }
                     }
-                    TextButton(onClick = { onDismiss(); Player.finished.value = a.id }) { Text("Visszajelzés") }
-                    if (a.stravaId != null && a.source == "app") TextButton(onClick = {
+                    LinkButton("Visszajelzés") { onDismiss(); Player.finished.value = a.id }
+                    if (a.stravaId != null && a.source == "app") LinkButton("Strava-kapcsolat bontása") {
                         scope.launch { ctx.dao.update(a.copy(stravaId = null, stravaError = null)) }
-                    }) { Text("Strava-kapcsolat bontása") }
-                    TextButton(onClick = {
+                    }
+                    LinkButton("Törlés", color = MaterialTheme.colorScheme.error) {
                         onDismiss()
                         scope.launch {
                             Tracks.delete(ctx, a.id)
                             if (a.source == "app") ctx.dao.deleteActivity(a.id)
                             else { ctx.dao.unlinkActivity(a.id); ctx.dao.update(a.copy(hidden = true)) }
                         }
-                    }) { Text("Törlés") }
-                    TextButton(onClick = onDismiss) { Text("Bezárás") }
+                    }
+                    LinkButton("Bezárás", onClick = onDismiss)
                 }
             }
             }

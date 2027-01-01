@@ -1,5 +1,6 @@
 package hu.edzes
 
+import hu.edzes.data.Races
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -40,7 +41,7 @@ class App : Application(), Configuration.Provider {
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build(),
         )
         // Ha bármi változik a tervben vagy az edzésekben, a widgetek is frissülnek.
-        scope.launch { combine(db.dao().planned(), db.dao().activities()) { _, _ -> }.conflate().collect { Widgets.update(this@App) } }
+        scope.launch { combine(db.dao().planned(), db.dao().activities(), Races.changed) { _, _, _ -> }.conflate().collect { Widgets.update(this@App) } }
     }
 
     companion object { const val CHANNEL = "player" }
