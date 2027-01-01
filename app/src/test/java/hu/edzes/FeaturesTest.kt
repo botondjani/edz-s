@@ -60,7 +60,7 @@ class FeaturesTest {
         assertEquals("Ma próbáld: 10 ismétlés", nextSet(sets(10, 9, 8), 0 to 3, "8-12", null, false))   // előbb a többi érje utol
         assertEquals("Ma próbáld: 9 ismétlés", nextSet(sets(10, 9, 8), 5 to 6, "max", null, false))
         assertTrue("nehezebb változat" in nextSet(sets(12, 12, 12), 0 to 3, "8-12", null, false)!!)
-        assertTrue("nagyobb súly" in nextSet(sets(11, 11, kg = 15.0), 0 to 2, "8", null, false)!!)
+        assertTrue("nagyobb súly" in nextSet(sets(11, 11, kg = 15.0), 0 to 2, "8", 15.0, false)!!)
         assertEquals("Ma elég ugyanennyi: 8 ismétlés", nextSet(sets(8, 8), 0 to 3, "8", null, true))
         assertNull(nextSet(sets(8, 8, kg = 7.5), 0 to 3, "8", 15.0, false))   // más súly
         assertEquals("Ma próbáld: 12 ismétlés", nextSet(sets(12), 0 to 3, "8-12", null, false))   // félbehagyott edzés után nem nehezít
