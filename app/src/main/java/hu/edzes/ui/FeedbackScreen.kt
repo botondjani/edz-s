@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
@@ -116,7 +116,7 @@ fun FeedbackScreen(activityId: Long, onDone: () -> Unit) {
                 val color = ZONE_COLORS[i + 1]
                 Surface(
                     { difficulty = i + 1 },
-                    Modifier.fillMaxWidth().height(52.dp).then(if (selected) Modifier.border(2.dp, color, MaterialTheme.shapes.medium) else Modifier),
+                    Modifier.fillMaxWidth().heightIn(min = 52.dp).then(if (selected) Modifier.border(2.dp, color, MaterialTheme.shapes.medium) else Modifier),
                     shape = MaterialTheme.shapes.medium, color = if (selected) color.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceContainer,
                 ) { Box(contentAlignment = Alignment.Center) { Text(label, style = MaterialTheme.typography.titleMedium) } }
             }
@@ -131,7 +131,7 @@ fun FeedbackScreen(activityId: Long, onDone: () -> Unit) {
                     }
                     onDone()
                 },
-                Modifier.fillMaxWidth().height(56.dp), enabled = difficulty > 0,
+                Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = difficulty > 0,
             ) { Text("Kész", style = MaterialTheme.typography.titleMedium) }
             TextButton(onClick = onDone) { Text("Most nem") }
         }

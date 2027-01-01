@@ -4,7 +4,7 @@ Személyes, offline-first Android edzésapp. Nincs saját szerver: minden adat a
 
 - **Edzésterv**: az Életem táblázatból érkezik, amit Claude ír és te hagysz jóvá; az eredmény oda megy vissza.
   Formátum: [`docs/edzesterv.md`](docs/edzesterv.md).
-- **Négy fül**: a *Ma* a mai edzést, a mai alvást és életjeleket, a hetet, a következő és a legutóbbi edzést mutatja; az *Edzések*
+- **Négy fül**: a *Ma* a mai edzést, a mai alvást és életjeleket, a versenyt, a hetet, a következő és a legutóbbi edzést mutatja; az *Edzések*
   egymás alatt az indítást, a lapozható heti tervet és a korábbi edzéseket; a *Statisztika* a trendeket; az *Egészség* az alvást és
   az életjeleket. Az utóbbi kettőn elöl a lényeg áll szövegben és nagy számokkal, a diagramok és a magyarázat koppintásra nyílnak.
 - **Edzés indítása** (Edzések fül): a futás, a bringa és az úszás egy koppintás, a többi a „Más edzés” alatt nyílik le. Indítás után öt
@@ -21,6 +21,10 @@ Személyes, offline-first Android edzésapp. Nincs saját szerver: minden adat a
   térképpel és magassági metszettel. Négy kész útvonal van benne (Tihany, Velencei-tó, János-hegy, Alpe d'Huez; útvonal: brouter.de,
   adat: © OpenStreetMap-közreműködők, ODbL). Több túra is futhat, mindegyik onnan folytatódik, ahol abbamaradt. Videó mellé kis lebegő
   ablak (kép a képben). A Stravára virtuális tekerésként (`VirtualRide`) megy, ha azt nem fogadja el, beltériként.
+- **Verseny** (Ma fül): mennyi van hátra, és hol tartasz a havi úszás-, bringa- és futáscélban; jel mutatja, hol tartanál egyenletes tempóval.
+  A bringánál az idő számít, mert a görgő távja becslés. Megadható a Beállításokban, vagy jöhet a táblázatból havi célokkal.
+- **Widgetek**: Verseny, Visszaszámláló, Hogy vagy ma?, Mai edzés, Heti haladás, Gyorsindítás. A Beállítások → Widgetek oldalról is kitehetők.
+- **Úszás terv szerint**: a tervezett méter edzés közben látszik, a végén előre be van írva, és átírható.
 - **Görgő időre**: a megadott időhöz ajánl útvonalat, és mindegyiknél kiírja, kb. meddig jutsz vagy mikor érsz a végére.
 - **Nagy számok**: futásnál, bringánál és sétánál oldalra húzva csak a tempó és a táv, a pulzus és a zóna, vagy a részidők látszanak.
 - **Automatikus szünet** (kikapcsolható; futás, bringa, séta): ha 5 másodpercig állsz, az óra megáll, induláskor folytatja. Pihenő közben az óra megy.
@@ -71,6 +75,10 @@ base64 -w0 edzes.jks
 
 Majd a GitHub repóban: **Settings → Secrets and variables → Actions** alatt vedd fel a `KEYSTORE_BASE64` (a base64 kimenet)
 és a `KEYSTORE_PASSWORD` (a megadott jelszó) titkokat. A `edzes.jks` fájlt őrizd meg.
+
+## Betűtípus
+
+Barlow Semi Condensed (SIL Open Font License, [`docs/barlow-OFL.txt`](docs/barlow-OFL.txt)).
 
 ## Beállítás (az appban: Beállítások)
 

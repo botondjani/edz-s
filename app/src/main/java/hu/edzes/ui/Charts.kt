@@ -84,9 +84,14 @@ fun Plot(
             drawLine(grid, Offset(left, top + y(v)), Offset(size.width, top + y(v)), 1f)
             drawText(values[i], topLeft = Offset(left - 8.dp.toPx() - values[i].size.width, top + y(v) - line / 2f))
         }
-        for ((at, text) in times) {
+        // Jobbról balra: a legfrissebb felirat mindig látszik, ami nagy betűnél ráérne, az kimarad.
+        var free = Float.MAX_VALUE
+        for ((at, text) in times.sortedByDescending { it.first }) {
             val w = text.size.width
-            drawText(text, topLeft = Offset((left + at * (size.width - left) - w / 2f).coerceAtMost(size.width - w).coerceAtLeast(left), size.height - text.size.height))
+            val x = (left + at * (size.width - left) - w / 2f).coerceAtMost(size.width - w).coerceAtLeast(left)
+            if (x + w > free) continue
+            drawText(text, topLeft = Offset(x, size.height - text.size.height))
+            free = x - 6.dp.toPx()
         }
         inset(left, top, 0f, bottom) { draw { v -> y(v) } }
     }

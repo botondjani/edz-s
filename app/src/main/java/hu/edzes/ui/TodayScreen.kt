@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -151,7 +151,7 @@ fun TodayScreen(onTraining: () -> Unit, onHealth: () -> Unit) {
             )
         }
 
-        FilledTonalButton(onTraining, Modifier.fillMaxWidth().height(48.dp)) { Text("Más edzés indítása vagy beírása") }
+        FilledTonalButton(onTraining, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Más edzés indítása vagy beírása") }
         HealthToday(health.health, today, onHealth)
         RaceCard(activities, today) { raceOpen = true }
         WeekPanel(planned, activities, today, 0)
@@ -288,7 +288,7 @@ private fun HeroCard(p: Planned, onStart: (Workout, Long?) -> Unit) {
         if (entering) ManualEntry(p.sport, measuredS = null, Modifier.padding(top = 16.dp), plannedM = workout.swimMeters(), onDismiss = { entering = false }) { seconds, meters, from ->
             scope.launch { if (enterActivity(ctx, p.sport, p.title, from!!, seconds, meters, p)) entering = false }
         } else if (solid) {
-            Button({ onStart(workout, p.id) }, Modifier.padding(top = 16.dp).fillMaxWidth().height(56.dp), colors = ButtonDefaults.buttonColors(containerColor = ink, contentColor = color)) {
+            Button({ onStart(workout, p.id) }, Modifier.padding(top = 16.dp).fillMaxWidth().heightIn(min = 56.dp), colors = ButtonDefaults.buttonColors(containerColor = ink, contentColor = color)) {
                 Glyph(R.drawable.ic_play, null)
                 Text(if (p.sport == "bike") "Indítás a szabadban" else "Indítás", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
             }

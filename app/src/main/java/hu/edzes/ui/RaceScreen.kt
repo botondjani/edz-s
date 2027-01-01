@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -176,7 +177,7 @@ fun RaceEditor(onDone: () -> Unit) {
         NumberField("Futás (km)", run, Modifier.fillMaxWidth().padding(top = 8.dp), decimal = true) { run = it }
     }
     Button(
-        enabled = name.isNotBlank() && day != null, modifier = Modifier.fillMaxWidth().height(56.dp),
+        enabled = name.isNotBlank() && day != null, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
         onClick = { Races.save(ctx, Race(name.trim(), day.toString(), legs, Goal(num(swim), num(bike), num(run)), test?.toString())); onDone() },
     ) { Text("Verseny mentése", style = MaterialTheme.typography.titleMedium) }
     if (old != null) LinkButton("Verseny törlése", color = MaterialTheme.colorScheme.error) { Races.save(ctx, null); onDone() }

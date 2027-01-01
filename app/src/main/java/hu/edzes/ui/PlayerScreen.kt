@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
@@ -100,7 +101,7 @@ private fun CountdownScreen(state: PlayerState) {
             BigNumber("${state.startsInS}")
             Text("másodperc múlva indul", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.weight(1f))
-            Button(onClick = { Player.startNow() }, Modifier.fillMaxWidth().height(56.dp)) { Text("Indítás most", style = MaterialTheme.typography.titleMedium) }
+            Button(onClick = { Player.startNow() }, Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Indítás most", style = MaterialTheme.typography.titleMedium) }
             TextButton(onClick = { Player.finish(save = false) }, Modifier.padding(top = 8.dp)) { Text("Mégse") }
         }
     }
@@ -361,7 +362,7 @@ fun ManualEntry(sport: String, measuredS: Int?, modifier: Modifier = Modifier, e
         if (isCardio(sport)) NumberField(if (swim) "Táv (méter)" else if (estimateM != null) "Táv (km, becsült)" else "Táv (km, nem kötelező)", distance, Modifier.fillMaxWidth(), decimal = !swim) { distance = it }
         if (plannedM != null) Text("A terv szerinti táv van beírva. Írd át, ha mást úsztál.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Button(
-            onClick = { onSave(seconds!!, meters, from) }, Modifier.fillMaxWidth().height(56.dp),
+            onClick = { onSave(seconds!!, meters, from) }, Modifier.fillMaxWidth().heightIn(min = 56.dp),
             enabled = seconds != null && (distance.isBlank() || meters != null) && (measuredS != null || from != null),
         ) { Text("Mentés", style = MaterialTheme.typography.titleMedium) }
         Links {
@@ -505,7 +506,7 @@ private fun SetInput(index: Int, step: Step, entered: MutableMap<String, Pair<St
     Stepper("Súly (kg)", weight, 2.5, true) { weight = it }
     Button(
         onClick = { entered[exercise] = reps to weight; Player.completeSet(reps.toIntOrNull(), weight.toKg()) },
-        modifier = Modifier.padding(top = 16.dp).fillMaxWidth().height(64.dp),
+        modifier = Modifier.padding(top = 16.dp).fillMaxWidth().heightIn(min = 64.dp),
     ) { Text("Sorozat kész", style = MaterialTheme.typography.titleLarge) }
 }
 
