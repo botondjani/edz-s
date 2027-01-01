@@ -1,0 +1,41 @@
+# Edzés app: tudnivalók Claude-nak
+
+Személyes Android edzőapp (Kotlin, Compose, Room, Health Connect, `hu.edzes`). Mit tud: `README.md`. Terv formátuma: `docs/edzesterv.md`.
+
+## Hogyan dolgozz
+- Magyarul, röviden válaszolj. Kérdezz, ha valami nem egyértelmű, és mondd ki a kompromisszumokat.
+- A legkevesebb kód, ami megoldja a feladatot. Csak ahhoz nyúlj, amihez kell. Tesztelj, amíg igazolt.
+- **A repó nyilvános.** Ne kerüljön bele kulcs, jelszó, script-cím, név, egészségadat vagy valódi útvonal, tesztbe sem.
+- Tesztet ne hagyj ki és ne kapcsolj ki.
+
+## Építés
+- Felhős sessionben helyben nem fordul (a `dl.google.com` tiltott), a GitHub Actions épít minden pushra.
+- `claude/` kezdetű ágról a képek, tesztjelentések és az APK az eldobható `proba` ágra kerülnek. `bash tools/ci.sh` kiírja az
+  eredményt és letölti őket a `/tmp/p` mappába; `python3 tools/kepek.py ki.png ma statisztika-fent` egymás mellé teszi a képeket.
+  Egy futás kb. 5 perc. Felületváltozásnál nézd meg a képeket átadás előtt.
+- „Failed to fetch maven artifact”: átmeneti letöltési hiba, a bukott feladatot futtasd újra.
+
+## Átadás
+- Az APK linkje: <https://github.com/botondjani/edz-s/raw/proba/edzes.apk>. A verzió `1.0.<futás száma>`.
+- Csak akkor telepíthető a meglévőre, ha a `KEYSTORE_BASE64` és `KEYSTORE_PASSWORD` GitHub-titok be van állítva. Ellenőrzés:
+  `apksigner verify --print-certs --min-sdk-version 28 /tmp/p/edzes.apk`, a SHA-256 eleje `6262f510`. Ha más, ne add át,
+  mert csak törlés után lehetne telepíteni, és azzal elvesznének az adatok.
+- A táblázat címe és kulcsa a telefonon van elmentve. `assets/tabla.json` sose kerüljön a repóba vagy itt épülő APK-ba.
+
+## Döntések, amiket ne vonj vissza
+- Négy fül: Ma, Edzések, Statisztika, Egészség. Naptár, programok és importálás nem kell.
+- A terv csak jóváhagyás után változik. Könnyebb napot csak két mai jelnél javasol az app.
+- Hangbemondás csak váltásnál és eltérésnél, közben a zene halkul.
+- Diagram mindig beosztással. Az edzés fő adatai mindig felül, rögzítve látszanak.
+- A Strava-feltöltés legyen szép és dupla nélküli. Az óra által magától érzékelt edzés felmegy, a séta nem.
+- A görgő nem ad mérést, a táv és a sebesség becslés, ezt az app jelölje.
+- Az alváspontszám szándékosan szigorú: korábban szinte mindig a maximumot adta.
+
+## Telefonon még nem igazolt
+Kis ablak videó fölött, a videó halkulása bemondáskor, a Strava elfogadja-e a virtuális tekerést, a becsült görgős táv,
+térkép, Strava-feltöltés.
+
+## Ötletek, még nincs döntés
+1. Alvás a táblázatba (a scriptet újra kell telepíteni).
+2. Erősítésnél javaslat a következő ismétlésszámra vagy nehezebb változatra.
+3. Kerékszenzor a görgő távjához.

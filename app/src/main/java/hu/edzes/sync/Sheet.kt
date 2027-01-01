@@ -44,9 +44,13 @@ object Sheet {
     private val json = Json { ignoreUnknownKeys = true }
 
     fun config(ctx: Context): Config? {
+        // Ami egyszer az APK-val megérkezett, az megmarad: a későbbi, nyilvánosan épülő APK-kba már nem kell beletenni.
+        runCatching { json.decodeFromString<Config>(ctx.assets.open("tabla.json").use { it.reader().readText() }) }.getOrNull()?.let {
+            ctx.prefs.edit { putString("sheet_url", it.url); putString("sheet_key", it.kulcs); putString("sheet_name", it.nev) }
+            return it
+        }
         val url = ctx.prefs.getString("sheet_url", "")!!
-        if (url.isNotEmpty()) return Config(url, ctx.prefs.getString("sheet_key", "")!!)
-        return runCatching { json.decodeFromString<Config>(ctx.assets.open("tabla.json").use { it.reader().readText() }) }.getOrNull()
+        return if (url.isEmpty()) null else Config(url, ctx.prefs.getString("sheet_key", "")!!, ctx.prefs.getString("sheet_name", "")!!)
     }
 
     suspend fun sync(ctx: Context): String? {
