@@ -99,8 +99,12 @@ fun TrainingScreen() {
             }
         }
 
-        item { WeekPanel(planned, activities, today, week) { week = it } }
-        item { UndoCard() }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                WeekPanel(planned, activities, today, week) { week = it }
+                UndoCard(planned)
+            }
+        }
         items(plans, key = { "terv${it.id}" }) { PlannedCard(it, start, showDate = true) }
 
         item { Text("Korábbi edzések", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleLarge) }

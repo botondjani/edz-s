@@ -49,6 +49,7 @@ class ChangeTest {
     @Test fun `csere masik sportra`() {
         val pace = easyPace((1L..4L).map { plan(it, 0) }) { works[it.id]!! }
         assertEquals("6:45–7:00/km", pace)
+        assertNull(easyPace(listOf(plan(3, 0))) { works[3L]!! })   // a gyorsabb futás tempója nem könnyű tempó
         works[1]!!.swapTo("run", 40, pace).let { assertEquals(listOf("run", "40 perc · 6:45–7:00/km", "Eredetileg: Tekerés"), listOf(it.sport, it.target, it.notes)) }
         assertEquals("1600 m", works[1]!!.swapTo("swim", 40, pace).target)
         assertEquals("40 perc · Z2", works[1]!!.swapTo("run", 40, null).target)
@@ -72,6 +73,9 @@ class ChangeTest {
         // Két futás nem kerül egymás mellé.
         val two = replan(listOf(plan(2, 5), plan(3, 2)), 3)
         assertEquals(mapOf(3L to 3), two)
+        // Egy napra tervezett két edzés együtt marad, és a jó napon lévőt nem szorítja ki az elmaradt.
+        assertEquals(emptyMap<Long, Int>(), replan(listOf(plan(1, 6), plan(2, 6)), 5))
+        assertEquals(mapOf(1L to -1), replan(listOf(plan(1, 0), plan(3, 5), plan(4, 6)), 5))
         // Ha nincs elég nap, a legrövidebb marad ki.
         assertEquals(-1, replan(listOf(plan(1, 5), plan(2, 6), plan(3, 4)), 5)[3L])
         assertEquals(emptyMap<Long, Int>(), replan(listOf(plan(1, 0, DONE)), 5))

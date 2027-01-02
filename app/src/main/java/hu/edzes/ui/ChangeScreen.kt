@@ -75,6 +75,7 @@ private fun ChangeOne(p: Planned, planned: List<Planned>, activities: List<Activ
     var sport by remember { mutableStateOf(p.sport) }
     var day by remember { mutableStateOf(LocalDate.ofEpochDay(p.date)) }
     var picked by remember { mutableStateOf<Int?>(null) }
+    var picking by remember { mutableStateOf(false) }
     val neighbour = runNextTo(day, planned, activities, p.id).takeIf { sport == "run" }
     val original = workout.minutes()
     // Két egymás utáni futónapnál az újonnan berakott futás rövidebb legyen.
@@ -106,6 +107,8 @@ private fun ChangeOne(p: Planned, planned: List<Planned>, activities: List<Activ
             (0L..7L).map { today.plusDays(it) }.forEach { d ->
                 FilterChip(day == d, onClick = { day = d }, label = { Text(if (d <= today.plusDays(1)) dayName(d, today).replaceFirstChar { it.uppercase() } else d.format(CHIP_DAY)) })
             }
+            val far = day !in today..today.plusDays(7)
+            FilterChip(far, onClick = { picking = true }, label = { Text(if (far) fmtDay(day) else "Más nap") })
         }
     }
 
@@ -119,6 +122,8 @@ private fun ChangeOne(p: Planned, planned: List<Planned>, activities: List<Activ
             }
         }
     }
+    if (picking) DatePick(day, onDismiss = { picking = false }) { if (it >= today) day = it }
+    if (workout.blocks.isNotEmpty() && changed.blocks != workout.blocks) Notice("A szakaszok kimaradnak, egyenletes, könnyű edzés lesz belőle.")
     val sameDay = planned.firstOrNull { it.id != p.id && it.date == day.toEpochDay() && it.status == PLANNED }
     if (neighbour != null) Notice("Két egymás utáni futónap lesz (${dayName(neighbour.first, today)}: ${neighbour.second})." + if (sport != p.sport && picked == null) " Ezért rövidebbet ajánlok." else "")
     if (sameDay != null) Notice("Aznapra már van: ${sameDay.title}.")
@@ -168,10 +173,10 @@ private fun shortName(sport: String) = when (sport) { "bike" -> "Bringa"; "indoo
 
 /** A mai módosítás a terven, amíg visszavonható. */
 @Composable
-fun UndoCard() {
+fun UndoCard(planned: List<Planned>) {
     val ctx = LocalContext.current
     val changed by PlanEdits.changed.collectAsState()
-    val edit = remember(changed) { PlanEdits.load(ctx).lastOrNull() } ?: return
+    val edit = remember(changed) { PlanEdits.load(ctx).lastOrNull() }?.takeIf { e -> e.moves.any { it.after in planned } } ?: return
     Panel {
         Text("Módosítottad a tervet", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.outline)
         Text(edit.text, style = MaterialTheme.typography.bodyLarge)

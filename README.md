@@ -8,7 +8,7 @@ Személyes, offline-first Android edzésapp. Nincs saját szerver: minden adat a
   egymás alatt az indítást, a lapozható heti tervet és a korábbi edzéseket; a *Statisztika* a trendeket; az *Egészség* az alvást és
   az életjeleket. Az utóbbi kettőn elöl a lényeg áll szövegben és nagy számokkal, a diagramok és a magyarázat koppintásra nyílnak.
 - **Változtatnék**: a terv bármelyik edzése két koppintással lehet másik sport, más hossz vagy más nap, vagy kihagyható; a hét hátralévő része
-  egyben is átrakható. Az app előre megmutatja, mi lesz belőle, szól két egymás utáni futónapnál, kerüli a megszokott focinapot, és csak jóváhagyás után ír.
+  egyben is átrakható. Az app előre megmutatja, mi lesz belőle, szól két egymás utáni futónapnál, kerüli a megszokott focinapot, a jó napon lévő edzéshez nem nyúl, és csak jóváhagyás után ír.
   Aznap visszavonható. A táblázatba a módosítás nem megy vissza, csak az elvégzett edzés.
 - **Megjelenés**: világos, sötét vagy a telefon szerint (Beállítások teteje). A widgetek mindig a telefon témáját követik.
 - **Személyes fájl**: JSON, amit a Beállítások → Mentés és visszaállítás oldalon lehet betölteni (`edzesProfil`, `name`, `maxHr`, `roller`, `race`, `todos`, `bests`).

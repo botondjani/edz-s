@@ -1,5 +1,6 @@
 package hu.edzes.ui
 
+import hu.edzes.roller
 import hu.edzes.UiState
 import androidx.compose.ui.layout.layout
 import androidx.compose.material3.LocalContentColor
@@ -126,7 +127,9 @@ fun rememberStarter(): (Workout, Long?) -> Unit {
         pending?.let { (w, id) -> Player.start(ctx, w, id) }
         pending = null
     }
-    return { workout, plannedId ->
+    return { planned, plannedId ->
+        // Görgő nélkül a beltéri terv is kint megy, GPS-szel, bárhonnan indul.
+        val workout = if (planned.sport == "indoor" && !ctx.roller) planned.copy(sport = "bike") else planned
         val missing = buildList {
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
             if (!isIndoor(workout.sport) && (isCardio(workout.sport) || workout.steps().any { it.distanceM != null })) add(Manifest.permission.ACCESS_FINE_LOCATION)
@@ -204,7 +207,6 @@ fun PlannedMenu(p: Planned, onStart: (Workout, Long?) -> Unit, workout: Workout)
                 DropdownMenuItem({ Text("Megjelölöm késznek") }, onClick = { save(p.copy(status = DONE)) })
                 DropdownMenuItem({ Text("Változtatnék") }, onClick = { menu = false; UiState.change = ChangeRequest(p.id) })
             } else DropdownMenuItem({ Text("Visszaállítás") }, onClick = { save(p.copy(status = PLANNED, activityId = null)) })
-            DropdownMenuItem({ Text("Törlés") }, onClick = { menu = false; scope.launch { ctx.dao.deletePlanned(p.id) } })
         }
     }
 }
@@ -220,7 +222,10 @@ fun PlannedCard(p: Planned, onStart: (Workout, Long?) -> Unit, showDate: Boolean
                 listOfNotNull(if (showDate) fmtDay(LocalDate.ofEpochDay(p.date)) else null, state).takeIf { it.isNotEmpty() }?.let {
                     Text(it.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)
                 }
-                Text(p.title, style = MaterialTheme.typography.titleMedium)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(p.title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium)
+                    workout.notes?.takeIf { workout.summary().isNotEmpty() }?.let { Info(it) }
+                }
                 workout.summary().ifEmpty { listOfNotNull(workout.notes) }.forEach {
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

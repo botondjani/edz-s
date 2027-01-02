@@ -143,7 +143,7 @@ fun TodayScreen(onTraining: () -> Unit, onHealth: () -> Unit) {
         if ("hiba" in syncStatus || "FIGYELEM" in syncStatus) Notice(syncStatus)
         val todays = planned.filter { it.date == today.toEpochDay() }
         health.health?.let { easyDayHint(it, today) }?.let { EasyDayCard(it, todays.firstOrNull { p -> p.status == PLANNED }) }
-        UndoCard()
+        UndoCard(planned)
         SwapCard(planned, activities, today)
         val waiting = activities.filter { it.needsRoute }
         if (waiting.isNotEmpty())
@@ -285,7 +285,7 @@ private fun HeroCard(p: Planned, onStart: (Workout, Long?) -> Unit) {
         if (entering) ManualEntry(p.sport, measuredS = null, Modifier.padding(top = 16.dp), plannedM = workout.swimMeters(), onDismiss = { entering = false }) { seconds, meters, from ->
             scope.launch { if (enterActivity(ctx, p.sport, p.title, from!!, seconds, meters, p)) entering = false }
         } else if (solid) {
-            Button({ onStart(if (outside) workout.copy(sport = "bike") else workout, p.id) }, Modifier.padding(top = 16.dp).fillMaxWidth().heightIn(min = 56.dp), colors = ButtonDefaults.buttonColors(containerColor = ink, contentColor = color)) {
+            Button({ onStart(workout, p.id) }, Modifier.padding(top = 16.dp).fillMaxWidth().heightIn(min = 56.dp), colors = ButtonDefaults.buttonColors(containerColor = ink, contentColor = color)) {
                 Glyph(R.drawable.ic_play, null)
                 Text(if (outside && ctx.roller) "Indítás a szabadban" else "Indítás", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
             }
@@ -336,6 +336,7 @@ fun WeekPanel(planned: List<Planned>, activities: List<Activity>, today: LocalDa
 private fun TodoCard(today: LocalDate) {
     val ctx = LocalContext.current
     val changed by Profiles.changed.collectAsState()
+    var sure by remember(changed) { mutableStateOf(false) }   // egy véletlen koppintás ne tüntesse el a határidőt
     val todo = remember(changed, today) { Profiles.todos(ctx).firstOrNull() }?.takeIf { it.day <= today.plusDays(21) } ?: return
     Panel {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -343,7 +344,7 @@ private fun TodoCard(today: LocalDate) {
                 Text("Teendő, ${todo.day.format(SHORT_DAY).removeSuffix(".")}-ig", style = MaterialTheme.typography.labelLarge, color = if (todo.day < today) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline)
                 Text(todo.title, style = MaterialTheme.typography.titleMedium)
             }
-            FilledTonalButton({ Profiles.finish(ctx, todo) }) { Text("Megvan") }
+            FilledTonalButton({ if (sure) Profiles.finish(ctx, todo) else sure = true }) { Text(if (sure) "Biztos?" else "Megvan") }
         }
     }
 }

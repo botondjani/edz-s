@@ -1,7 +1,6 @@
 package hu.edzes.model
 
 import hu.edzes.data.Activity
-import hu.edzes.data.DONE
 import hu.edzes.data.PLANNED
 import hu.edzes.data.Planned
 import hu.edzes.data.SKIPPED
@@ -46,12 +45,14 @@ fun Workout.resized(minutes: Int): Workout {
         swim != null -> "${swimRound(swim * minutes.toDouble() / old)} m".let { m -> copy(target = if (blocks.isEmpty()) target!!.replaceFirst(SWIM_AMOUNT, m) else m, blocks = emptyList()) }
         goal?.distanceM != null -> copy(target = listOf(fmtMeters((goal.distanceM * minutes / 500.0 / old).roundToInt().coerceAtLeast(1) * 500), goal.info).filter { it.isNotEmpty() }.joinToString(" · "))
         goal != null -> copy(target = listOf("$minutes perc", goal.info).filter { it.isNotEmpty() }.joinToString(" · "))
-        else -> copy(title = "$title (könnyű)", target = "Z2", blocks = listOf(Block("segment", "Könnyű", durationS = minutes * 60, target = "Z2")))
+        else -> copy(title = title.removeSuffix(" (könnyű)") + " (könnyű)", target = "Z2", blocks = listOf(Block("segment", "Könnyű", durationS = minutes * 60, target = "Z2")))
     }
 }
 
-/** A könnyű futótempód a saját tervedből: a leglassabb kiírt céltempó. */
-fun easyPace(planned: List<Planned>, workouts: (Planned) -> Workout): String? = planned.filter { it.sport == "run" }
+private val EASY = Regex("könny|laza|hossz", RegexOption.IGNORE_CASE)
+
+/** A könnyű futótempód a saját tervedből: a könnyű vagy hosszú futások leglassabb céltempója. Tempófutásé nem lehet; ha nincs ilyen, null. */
+fun easyPace(planned: List<Planned>, workouts: (Planned) -> Workout): String? = planned.filter { it.sport == "run" && EASY.containsMatchIn(it.title) }
     .mapNotNull { p -> workouts(p).target?.let { PACE.find(it)?.value } }.maxByOrNull { it.substringBefore(':').toInt() * 60 + it.substringAfter(':').take(2).toInt() }
 
 /** Futás a megelőző vagy a következő napon (terv vagy megvolt edzés): melyik nap és mi az. */
@@ -63,28 +64,31 @@ fun runNextTo(day: LocalDate, planned: List<Planned>, activities: List<Activity>
 fun habitDays(activities: List<Activity>, sport: String, today: LocalDate): Set<DayOfWeek> = activities.filter { it.sport == sport }.map { dayOfMs(it.startMs) }
     .filter { it > today.minusWeeks(8) && it <= today }.distinct().groupingBy { it.dayOfWeek }.eachCount().filterValues { it >= 3 }.keys
 
-/** A hét nyitott edzései és a még szabad napok; ahol ma már volt (legalább negyedórás) edzés, az nem szabad. */
+/** A hét még használható napjai; ahol ma már volt (legalább negyedórás) edzés, az nem szabad. */
 fun freeDays(activities: List<Activity>, today: LocalDate): List<LocalDate> {
     val trained = activities.any { dayOfMs(it.startMs) == today && it.sport != "walk" && it.durationS >= 15 * 60 }
     return generateSequence(today) { it.plusDays(1) }.takeWhile { it <= today.monday().plusDays(6) }.filter { it != today || !trained }.toList()
 }
 
 /**
- * A hét hátralévő edzéseinek új elosztása: naponta egy, minél közelebb az eredeti napjához, két futás ne kerüljön egymás mellé, és a megszokott
- * focinapra ne jusson más. Ha több az edzés, mint a jó nap, a legrövidebbek kimaradnak. Csak javaslat: amit visszaad, azt még jóvá kell hagyni.
+ * A hét elmaradt vagy rossz napra eső edzéseinek új helye. Ami jó napon van, ahhoz nem nyúl (két edzés egy napon is maradhat). A többi üres napra kerül,
+ * minél közelebb az eredetihez, lehetőleg nem két futás egymás mellé és nem a megszokott focinapra. Ha nincs elég üres nap, a legrövidebbek kimaradnak.
+ * Csak javaslat: amit visszaad, azt még jóvá kell hagyni.
  */
 fun replanWeek(planned: List<Planned>, workouts: (Planned) -> Workout, activities: List<Activity>, today: LocalDate, blocked: Set<LocalDate> = emptySet()): List<Moved> {
     val monday = today.monday().toEpochDay()
-    val open = planned.filter { it.status == PLANNED && it.date in monday..monday + 6 }
-    val days = freeDays(activities, today).filter { it !in blocked }.map { it.toEpochDay() }
-    val kept = open.sortedByDescending { workouts(it).minutes() ?: 40 }.take(days.size).sortedBy { it.date }
+    val good = freeDays(activities, today).filter { it !in blocked }.map { it.toEpochDay() }
+    val (fixed, moving) = planned.filter { it.status == PLANNED && it.date in monday..monday + 6 }.partition { it.date in good }
+    val days = good.filter { d -> fixed.none { it.date == d } }
+    val kept = moving.sortedByDescending { workouts(it).minutes() ?: 40 }.take(days.size).sortedBy { it.date }
     val football = habitDays(activities, "football", today)
-    val fixedRuns = (planned.filter { it.sport == "run" && it.status != SKIPPED && (it.status == DONE || it.date > monday + 6) }.map { it.date } +
+    val moved = moving.map { it.id }.toSet()
+    val otherRuns = (planned.filter { it.sport == "run" && it.status != SKIPPED && it.id !in moved }.map { it.date } +
         activities.filter { it.sport == "run" }.map { dayOfMs(it.startMs).toEpochDay() }).toSet()
     fun cost(at: List<Long>): Int {
         val runs = at.filterIndexed { i, _ -> kept[i].sport == "run" }
-        return at.withIndex().sumOf { (i, d) -> abs(d - maxOf(kept[i].date, today.toEpochDay())).toInt() + if (LocalDate.ofEpochDay(d).dayOfWeek in football && kept[i].date != d) 2 else 0 } +
-            3 * runs.sumOf { r -> (if (r + 1 in runs) 1 else 0) + listOf(r - 1, r + 1).count { it in fixedRuns } }
+        return at.withIndex().sumOf { (i, d) -> abs(d - maxOf(kept[i].date, today.toEpochDay())).toInt() + if (LocalDate.ofEpochDay(d).dayOfWeek in football) 2 else 0 } +
+            3 * runs.sumOf { r -> (if (r + 1 in runs) 1 else 0) + listOf(r - 1, r + 1).count { it in otherRuns } }
     }
     var best: List<Long> = emptyList()
     var least = Int.MAX_VALUE
@@ -93,5 +97,5 @@ fun replanWeek(planned: List<Planned>, workouts: (Planned) -> Workout, activitie
         days.forEach { if (it !in at) place(at + it) }
     }
     place(emptyList())
-    return kept.mapIndexed { i, p -> Moved(p, p.copy(date = best[i])) }.filter { it.before != it.after } + (open - kept.toSet()).map { Moved(it, it.copy(status = SKIPPED)) }
+    return kept.mapIndexed { i, p -> Moved(p, p.copy(date = best[i])) }.filter { it.before != it.after } + (moving - kept.toSet()).map { Moved(it, it.copy(status = SKIPPED)) }
 }

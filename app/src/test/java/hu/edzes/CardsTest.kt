@@ -190,6 +190,20 @@ class CardsTest {
         rule.onRoot().performTouchInput { up() }
         rule.waitForIdle()
         assertEquals(still, title(), 1f)
+        // Visszaugrás közben újra megfogva az ujjat követi, a rugó nem húz ellene.
+        rule.mainClock.autoAdvance = false
+        rule.onRoot().performTouchInput { down(androidx.compose.ui.geometry.Offset(centerX, 500f)); repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(0f, 40f)) }; up() }
+        rule.mainClock.advanceTimeBy(64)
+        rule.onRoot().performTouchInput { down(androidx.compose.ui.geometry.Offset(centerX, 500f)); repeat(5) { moveBy(androidx.compose.ui.geometry.Offset(0f, 40f)) } }
+        rule.mainClock.advanceTimeBy(32)
+        val held = title()
+        org.junit.Assert.assertTrue("$held", held - still > 30)
+        rule.mainClock.advanceTimeBy(1000)
+        assertEquals(held, title(), 1f)
+        rule.onRoot().performTouchInput { up() }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals(still, title(), 1f)
     }
 
     /** Kitalált személyes fájl: név, teendő és régi rekord, csak a telefonon. */
@@ -200,6 +214,7 @@ class CardsTest {
         rule.onNodeWithText("Nevezés").performScrollTo()
         captureScreenRoboImage("build/outputs/roborazzi/teendo.png")
         rule.onNodeWithText("Megvan").performClick()
+        rule.onNodeWithText("Biztos?").performClick()
         await { rule.onAllNodesWithText("Nevezés").fetchSemanticsNodes().isEmpty() }
         assertEquals("27:00", hu.edzes.data.Profiles.bests(rule.activity).single().value)
     }

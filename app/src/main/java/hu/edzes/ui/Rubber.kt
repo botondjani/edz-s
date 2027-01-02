@@ -1,5 +1,8 @@
 package hu.edzes.ui
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Job
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.OverscrollEffect
@@ -36,22 +39,31 @@ private class Rubber : OverscrollEffect {
     var pull by mutableFloatStateOf(0f)
 
     override fun applyToScroll(delta: Offset, source: NestedScrollSource, performScroll: (Offset) -> Offset): Offset {
+        if (source != NestedScrollSource.UserInput) return performScroll(delta)
+        spring?.cancel()   // az ujj újra fogja: a visszaugrás nem húzhat ellene
         // Visszafelé húzva előbb a megfeszített rész enged vissza, csak utána görög az oldal.
         val back = if (pull != 0f && sign(delta.y) == -sign(pull)) sign(delta.y) * minOf(abs(delta.y), abs(pull)) else 0f
         pull += back
         val rest = delta.copy(y = delta.y - back)
         val scrolled = performScroll(rest)
         val left = rest.y - scrolled.y
-        if (source != NestedScrollSource.UserInput || abs(left) < 0.5f) return scrolled.copy(y = scrolled.y + back)
+        if (abs(left) < 0.5f) return scrolled.copy(y = scrolled.y + back)
         pull += left
         return scrolled.copy(y = delta.y)
     }
 
     override suspend fun applyToFling(velocity: Velocity, performFling: suspend (Velocity) -> Velocity) {
-        // Ha lendületből ér a szélére, akkor is rugózik egy kicsit.
-        val speed = if (pull != 0f) 0f else (velocity - performFling(velocity)).y.coerceIn(-6000f, 6000f)
-        if (pull != 0f || abs(speed) > 200f) animate(pull, 0f, speed, spring(stiffness = 250f, visibilityThreshold = 0.5f)) { value, _ -> pull = value }
+        coroutineScope {
+            val stretched = pull != 0f
+            if (stretched) spring = launch { back(0f) }
+            // Ha lendületből ér a szélére, akkor is rugózik egy kicsit.
+            val speed = (velocity - performFling(velocity)).y.coerceIn(-6000f, 6000f)
+            if (!stretched && abs(speed) > 200f) spring = launch { back(speed) }
+        }
     }
+
+    private var spring: Job? = null
+    private suspend fun back(speed: Float) = animate(pull, 0f, speed, spring(stiffness = 250f, visibilityThreshold = 0.5f)) { value, _ -> pull = value }
 
     override val isInProgress get() = pull != 0f
 
