@@ -10,11 +10,14 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.min
 
-/** A zónák alsó határa a max pulzus ezrelékében (Z1..Z5). 200-as max pulzusnál: 100, 125, 146, 166, 184. */
-private val ZONE_FROM = listOf(500, 625, 730, 830, 920)
+/**
+ * A zónák alsó határa a max pulzus százalékában (Z1..Z5). 200-as max pulzusnál: 100, 130, 156, 170, 184.
+ * Valódi futásokhoz igazítva: Z2 teteje az, amit hosszan, könnyen lehet tartani, Z4 közepe a kb. egyórás versenytempó pulzusa.
+ */
+private val ZONE_FROM = listOf(50, 65, 78, 85, 92)
 
 /** A zóna alsó határa bpm-ben. */
-fun zoneFrom(zone: Int, maxHr: Int): Int = (ZONE_FROM[zone - 1] * maxHr + 999) / 1000
+fun zoneFrom(zone: Int, maxHr: Int): Int = (ZONE_FROM[zone - 1] * maxHr + 99) / 100
 
 /** Pulzuszóna a max pulzushoz mérve; 0 = Z1 alatt. */
 fun zoneOf(bpm: Int, maxHr: Int): Int = (5 downTo 1).firstOrNull { bpm >= zoneFrom(it, maxHr) } ?: 0
@@ -148,13 +151,23 @@ fun drift(zone: Int?, targetZone: Int?, pace: Int?, targetPace: IntRange?): Drif
 const val HILL_PERCENT = 2.0
 
 /**
- * Amikor a tempótól való eltérés rendben van: emelkedőn lassabb, lejtőn gyorsabb vagy. Ha az egész edzés egyetlen tempócél (steady),
+ * Amikor a tempótól való eltérés rendben van: emelkedőn lassabb, lejtőn gyorsabb vagy. Folyamatos futásnál (steady)
  * a pulzus is dönt: Z2-től már dolgozol, ott nem sürgetünk. Résztávnál a tempó a feladat, ott csak a terep számít.
  */
 fun Drift.excused(slope: Double?, zone: Int?, steady: Boolean): Boolean = when (this) {
     Drift.TOO_SLOW -> (slope ?: 0.0) >= HILL_PERCENT || steady && (zone ?: 0) >= 2
     Drift.TOO_FAST -> (slope ?: 0.0) <= -HILL_PERCENT
     else -> false
+}
+
+/**
+ * Folyamatos futás-e ez a szakasz, vagy résztáv, ahol a tempó a feladat. Résztáv az, ami a terv céltempói közül a leggyorsabb,
+ * és a terv idejének legfeljebb a fele (a bemelegítés és a hosszú, könnyű rész így folyamatosnak számít).
+ */
+fun isSteady(step: Step?, steps: List<Step>): Boolean {
+    val pace = targetPace(step?.info)?.first ?: return true
+    fun seconds(s: Step) = s.durationS ?: ((s.distanceM ?: 0) * (targetPace(s.info)?.first ?: 360) / 1000)
+    return pace > steps.mapNotNull { targetPace(it.info)?.first }.min() || seconds(step!!) * 2 > steps.sumOf(::seconds)
 }
 
 /** Meredekség százalékban (táv m, magasság m) pontokból; egyenest illeszt, mert a GPS-magasság pontonként ugrál. Null, ha 50 m-nél rövidebb. */

@@ -32,9 +32,9 @@ class MigrationTest {
         }
         val dao = Room.databaseBuilder(ctx, EdzesDb::class.java, "regi.db").addMigrations(*EdzesDb.MIGRATIONS).build().dao()
         runBlocking {
-            dao.insertSetLogs(listOf(SetLog(activityId = 1, exercise = "Gyors", durationS = 90, distanceM = 400.0)))
+            dao.insertSetLogs(listOf(SetLog(activityId = 1, exercise = "Gyors", durationS = 90, distanceM = 400.0, avgHr = 150)))
             assertEquals(
-                listOf(SetLog(1, 1, "Guggolás", 5, 100.0), SetLog(2, 1, "Gyors", durationS = 90, distanceM = 400.0)),
+                listOf(SetLog(1, 1, "Guggolás", 5, 100.0), SetLog(2, 1, "Gyors", durationS = 90, distanceM = 400.0, avgHr = 150)),
                 dao.setLogs(1),
             )
             dao.save(hu.edzes.data.Feedback(1, 3, "ok"))

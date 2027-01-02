@@ -36,6 +36,7 @@ import hu.edzes.model.trainingReport
 import hu.edzes.model.zoneOf
 import hu.edzes.model.zoneSeconds
 import hu.edzes.model.intervalWorkout
+import hu.edzes.model.isSteady
 import hu.edzes.model.steps
 import hu.edzes.model.summary
 import hu.edzes.player.Engine
@@ -187,7 +188,7 @@ class LogicTest {
             Activity(source = "app", sport = sport, title = "", startMs = 0, durationS = min * 60, distanceM = km?.times(1000), hrHist = hist)
         fun result(w: Workout, a: Activity) = hu.edzes.model.planResult(w, a, 200)?.let { it.title to it.text }
         val easy = Workout("Könnyű futás", "run", target = "40 perc · Z2")
-        assertEquals("Megvan a terv" to "40 perc volt a terv, 42 lett. A pulzusod 85%-ban Z2-ben volt, 10%-ban fölötte.", result(easy, run(42, 6.0, "110:50,135:850,150:100")))
+        assertEquals("Megvan a terv" to "40 perc volt a terv, 42 lett. A pulzusod 85%-ban Z2-ben volt, 10%-ban fölötte.", result(easy, run(42, 6.0, "110:50,135:850,160:100")))
         assertEquals("Rövidebb lett a tervnél" to "40 perc volt a terv, 25 lett.", result(easy, run(25, null)))
         assertEquals("Megvan a terv" to "8 km volt a terv, 8,35 km lett. Átlagtempó 6:52, a cél 6:45–7:00 volt.",
             result(Workout("Hosszabb futás", "run", target = "8 km · 6:45–7:00/km"), run(0, 8.35).copy(durationS = (8.35 * 412 + 1).toInt())))
@@ -365,7 +366,7 @@ class LogicTest {
     }
 
     @Test fun `pulzuszonak, hisztogram, terheles`() {
-        assertEquals(listOf(0, 1, 1, 2, 2, 3, 3, 4, 4, 5), listOf(90, 100, 124, 125, 145, 146, 165, 166, 183, 184).map { zoneOf(it, 200) })
+        assertEquals(listOf(0, 1, 1, 2, 2, 3, 3, 4, 4, 5), listOf(90, 100, 129, 130, 155, 156, 169, 170, 183, 184).map { zoneOf(it, 200) })
         assertEquals(4, targetZone("1/5. kör · Z4, 4:30/km"))
         assertEquals(2, targetZone("40 perc · z2"))
         assertNull(targetZone("könnyű"))
@@ -376,7 +377,7 @@ class LogicTest {
         assertEquals(listOf(0, 0, 60, 30, 30, 0), zoneSeconds(hist, 200)!!.toList())
         val a = Activity(source = "app", sport = "run", title = "", startMs = 0, durationS = 600, avgHr = 150, hrHist = hist)
         assertEquals(1.0 * 2 + 0.5 * 3 + 0.5 * 4, trainingLoad(a, 200), 1e-9)
-        assertEquals(10.0 * 3, trainingLoad(a.copy(hrHist = null), 200), 1e-9)   // átlagpulzus 150 = Z3
+        assertEquals(10.0 * 2, trainingLoad(a.copy(hrHist = null), 200), 1e-9)   // átlagpulzus 150 = Z2
         assertEquals(10.0 * 2, trainingLoad(a, null), 1e-9)
         val form = formSeries(List(60) { 42.0 })
         assertTrue(form.last().fatigue > form.last().fitness && form.last().fatigue < 42.0)
@@ -435,6 +436,18 @@ class LogicTest {
         assertTrue(Drift.TOO_FAST.excused(-4.0, 2, steady = true))
         assertFalse(Drift.TOO_FAST.excused(4.0, 2, steady = true))
         assertFalse(Drift.HR_HIGH.excused(5.0, 3, steady = true))   // a magas pulzusra emelkedőn is szól
+    }
+
+    @Test fun `folyamatos szakasz es resztav`() {
+        fun seg(target: String, min: Int? = null, m: Int? = null) = Block("segment", "", durationS = min?.times(60), distanceM = m, target = target)
+        fun steady(vararg b: Block) = Workout("", "run", blocks = b.toList()).steps().let { all -> all.filter { !it.rest }.map { isSteady(it, all) } }
+        assertEquals(listOf(true, true, true), steady(seg("Z1", 10), seg("6:45/km", m = 8000), seg("Z1", 5)))       // hosszú, könnyű fő rész
+        assertEquals(listOf(true, false, true), steady(seg("7:00/km", 10), seg("4:55/km", 20), seg("7:00/km", 10)))  // tempófutás
+        assertEquals(listOf(true, false, false), steady(seg("Z2", 10), Block("interval", "Gyors", 2, distanceM = 1000, restS = 90, target = "4:30/km")))
+        assertEquals(listOf(false, false), steady(Block("interval", "Gyors", 2, durationS = 1200, restS = 60, target = "5:00/km")))
+        val goal = Workout("", "run", target = "8 km · 6:45–7:00/km").steps()
+        assertTrue(isSteady(goal.single(), goal))
+        assertTrue(isSteady(null, goal))
     }
 
     @Test fun `atlagpulzus a hisztogrambol`() {

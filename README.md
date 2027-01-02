@@ -21,7 +21,7 @@ Személyes, offline-first Android edzésapp. Nincs saját szerver: minden adat a
   szerint + pihenő, levezetés), sablonként menthető. Magyar hangbemondás, zárolt képernyő mellett is; kilométerenként
   a km ideje, átlagtempó és a km átlagpulzusa; a képernyőn kilométerenként sáv (minél gyorsabb, annál hosszabb), legfelül a mostani kilométer eddigi átlagával; intervallnál részidők; kérésre 2,5 percenként pulzusbemondás.
   Zárolt képernyőn az értesítés mutatja az időt, a távot, a tempót és a pulzust. A végén (és a részletekben) egy mondat veti össze a tervet azzal, ami lett.
-  Tempócélnál emelkedőn nem sürget, lejtőn nem fékez; ha az egész futásra egy tempócél szól, Z2-től akkor sem sürget, ha lassabb vagy.
+  Tempócélnál emelkedőn nem sürget, lejtőn nem fékez; folyamatos futásnál Z2-től akkor sem sürget, ha lassabb vagy (résztávnál és tempószakasznál igen).
   A terv végén az edzés nem áll le: hang jelez, a képernyő sárgára vált és „+2:15” formában méri a ráadást, amíg be nem fejezed; öt percenként be is mondja.
   Köredzés: a tervezett edzés „▶ Körökben” gombjával a gyakorlatok körönként váltakoznak.
 - **Görgő** (a Beállításokban kapcsolható be: „Van görgőm”; mechanikus, hat fokozat, mérés nélkül): könnyű tekerés időre vagy távra, 4×4 intervall vagy csak indítás. Az app
@@ -54,7 +54,7 @@ Személyes, offline-first Android edzésapp. Nincs saját szerver: minden adat a
   a Stravában; ha a Stravában dupla edzést lát, figyelmeztet). A súlyzós edzés a Strava erőedzés-nézetébe kerül:
   sorozatokkal és izomtérképpel (a magyar gyakorlatnévből, vagy a terv `strava_exercise` mezőjéből); a leírásba csak a
   megdolgozott testtájak kerülnek, a gyakorlatok és súlyok az appban maradnak.
-- **Pulzuszónák**: a Beállításokban megadott max pulzusból; edzés közben látszik az aktuális zóna, és ha a szakasznak
+- **Pulzuszónák**: a Beállításokban megadott max pulzus 65, 78, 85 és 92%-ánál kezdődik a Z2, Z3, Z4 és Z5; edzés közben látszik az aktuális zóna, és ha a szakasznak
   célzónája van (pl. `"target": "Z2"`), az app szól, ha tartósan kilépsz belőle.
 - **Edzés részletei**: útvonal OpenStreetMap-térképen (az appból, a Health Connectből vagy a Stravából), tempó- és pulzusgörbe, zónaidők, részidők / sorozatok.
 - **Statisztika** (külön fül): terhelés és regeneráció egymás mellett, táv és emelkedés sportonként, könnyű–intenzív

@@ -53,6 +53,7 @@ import hu.edzes.model.targetPace
 import hu.edzes.model.hrHistogram
 import hu.edzes.model.hasPace
 import hu.edzes.model.isCardio
+import hu.edzes.model.isSteady
 import hu.edzes.model.isIndoor
 import hu.edzes.model.targetZone
 import hu.edzes.model.zoneOf
@@ -292,7 +293,7 @@ class PlayerService : Service() {
     private fun driftNow(): Drift? {
         val t = target()
         return drift(zoneNow(), targetZone(t), pace(), targetPace(t).takeIf { workout.sport != "bike" })
-            ?.takeUnless { it.excused(slopePercent(heights), zoneNow(), steady = workout.blocks.isEmpty()) }
+            ?.takeUnless { it.excused(slopePercent(heights), zoneNow(), steady = isSteady(engine.current, engine.steps)) }
             // A terven túl lazítani szabad, ott nem hajtunk.
             ?.takeUnless { engine.current == null && reached() != null && (it == Drift.HR_LOW || it == Drift.TOO_SLOW) }
     }
@@ -413,9 +414,7 @@ class PlayerService : Service() {
         handle(engine.addDistance(d.toDouble()))
     }
 
-    /** Átlagpulzus két (óra szerinti) időpont között; hátulról keres, mert többnyire a legfrissebb rész kell. */
-    private fun avgHr(from: Long, to: Long = Long.MAX_VALUE): Int? =
-        hrSamples.takeLastWhile { it.first >= from }.filter { it.first < to }.takeIf { it.isNotEmpty() }?.map { it.second }?.average()?.roundToInt()
+    private fun avgHr(from: Long, to: Long = Long.MAX_VALUE): Int? = avgHr(hrSamples, from, to)
 
     private fun zoneNow() = heartRate?.let { zoneOf(it, maxHr) }
 
@@ -723,17 +722,21 @@ fun goalText(reached: Step?, steps: Int): String {
     return if (reached == null) "Minden szakasz kész" else "${goal ?: "A terv"} megvan"
 }
 
+/** Átlagpulzus két (óra szerinti) időpont között; hátulról keres, mert többnyire a legfrissebb rész kell. */
+fun avgHr(hr: List<Pair<Long, Int>>, from: Long, to: Long): Int? =
+    hr.takeLastWhile { it.first >= from }.filter { it.first < to }.takeIf { it.isNotEmpty() }?.map { it.second }?.average()?.roundToInt()
+
 /** Befejezett (vagy félbeszakadt) edzés mentése az adatbázisba; az új edzés azonosítóját adja vissza. */
 suspend fun store(ctx: Context, s: Session, points: List<TrackPoint>, hr: List<Pair<Long, Int>>): Long {
     val dao = ctx.dao
     val cardio = isCardio(s.workout.sport)
     val splits = Splits(if (s.workout.sport == "bike") 5000 else 1000, s.splits, s.splitsMs)
     val starts = listOf(s.startMs) + s.splitEnds
-    // Kilométerenkénti részidők (és a le nem zárt utolsó szakasz) a naplóba, a Strava-leíráshoz és a részletekhez.
+    // Kilométerenkénti részidők (és a le nem zárt utolsó szakasz) a naplóba, a részletekhez.
     val splitLogs = if (!cardio || !s.gps || !hasPace(s.workout.sport)) emptyList() else s.splits.mapIndexed { i, sec ->
-        SetLog(activityId = 0, exercise = PlayerService.SPLIT, durationS = sec, distanceM = splits.splitM.toDouble(), startMs = starts[i], endMs = s.splitEnds[i])
+        SetLog(activityId = 0, exercise = PlayerService.SPLIT, durationS = sec, distanceM = splits.splitM.toDouble(), startMs = starts[i], endMs = s.splitEnds[i], avgHr = avgHr(hr, starts[i], s.splitEnds[i]))
     } + listOfNotNull(splits.rest(s.totalDistM, s.totalMs)?.let { (m, sec) ->
-        SetLog(activityId = 0, exercise = PlayerService.SPLIT, durationS = sec, distanceM = m, startMs = starts.last(), endMs = s.savedMs)
+        SetLog(activityId = 0, exercise = PlayerService.SPLIT, durationS = sec, distanceM = m, startMs = starts.last(), endMs = s.savedMs, avgHr = avgHr(hr, starts.last(), Long.MAX_VALUE))
     })
     val tour = s.workout.tour?.let { Tours.load(ctx, it) }
     val id = dao.insert(

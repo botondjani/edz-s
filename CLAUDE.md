@@ -42,6 +42,7 @@ Személyes Android edzőapp (Kotlin, Compose, Room, Health Connect, `hu.edzes`).
 - Személyes adat csak a telefonra betöltött fájlból vagy a táblázatból jön (`Profiles`).
 - A terv csak jóváhagyás után változik. Könnyebb napot csak két mai jelnél javasol az app.
 - Könnyű futáson a pulzus előrébb való, mint a tempó: emelkedőn és Z2-től nem sürget az app, lejtőn nem fékez. Résztávnál a tempó számít, kivéve emelkedőn.
+- A pulzuszónák alsó határa a max pulzus 65, 78, 85 és 92%-a (Z2–Z5). Valódi futásokhoz van igazítva, szándékosan nem a Strava beosztása.
 - Hangbemondás csak váltásnál és eltérésnél, közben a zene halkul.
 - Diagram mindig beosztással. Az edzés fő adatai mindig felül, rögzítve látszanak.
 - A Strava-feltöltés legyen szép és dupla nélküli. Az óra által magától érzékelt edzés felmegy, a séta nem.

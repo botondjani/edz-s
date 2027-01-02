@@ -79,6 +79,7 @@ data class SetLog(
     val strava: String? = null,        // a terv által megadott Strava gyakorlatazonosító
     val startMs: Long? = null,         // a szakasz kezdete és vége (óra szerinti idő), a Strava-körökhöz
     val endMs: Long? = null,
+    val avgHr: Int? = null,            // a kilométer átlagpulzusa, ahogy futás közben látszott
 )
 
 /** Edzés utáni visszajelzés. Külön tábla, hogy a közben futó szinkron ne írhassa felül. */
@@ -157,7 +158,7 @@ interface EdzesDao {
     }
 }
 
-@Database(entities = [Program::class, Planned::class, Activity::class, SetLog::class, Feedback::class], version = 6, exportSchema = false)
+@Database(entities = [Program::class, Planned::class, Activity::class, SetLog::class, Feedback::class], version = 7, exportSchema = false)
 abstract class EdzesDb : RoomDatabase() {
     abstract fun dao(): EdzesDao
 
@@ -186,6 +187,9 @@ abstract class EdzesDb : RoomDatabase() {
                 db.execSQL("ALTER TABLE Activity ADD COLUMN tour TEXT")
             }
         }
-        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) = db.execSQL("ALTER TABLE SetLog ADD COLUMN avgHr INTEGER")
+        }
+        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
     }
 }

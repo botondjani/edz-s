@@ -143,7 +143,7 @@ private class Curves(private val points: List<TrackPoint>, sport: String) {
     val pace = if (heat != null) emptyList() else paceSeries(track).filter { it.second < 1200 }
         .map { (ms, s) -> at(ms) to if (isRide(sport)) 3600 / s else if (sport == "swim") s / 10 else s }
     val hr = points.filter { it.hr != null }.map { at(it.timeMs) to it.hr!!.toFloat() }
-    fun avgHr(from: Long, to: Long) = points.filter { it.hr != null && it.timeMs in from..to }.takeIf { it.isNotEmpty() }?.map { it.hr!! }?.average()?.toInt()
+    fun avgHr(from: Long, to: Long) = points.filter { it.hr != null && it.timeMs in from..to }.takeIf { it.isNotEmpty() }?.map { it.hr!! }?.average()?.roundToInt()
     val drift = if (sport == "run") pulseDrift(points) else null
     val minutes = (length / 60_000.0).let { m -> minuteTicks(m).map { (it / m).toFloat() to "$it p" } }
 }
@@ -308,7 +308,7 @@ fun ActivityDialog(a: Activity, onDismiss: () -> Unit) {
                     SplitRows(splits.mapIndexed { i, s ->
                         // Az utolsó, csonka kilométernél a hossza látszik.
                         val label = if (s.distanceM!! >= full) "${((i + 1) * full / 1000).toInt()}. km" else "%.2f km".format(HU, s.distanceM / 1000)
-                        SplitRow(label, (s.durationS!! / (s.distanceM / 1000)).toInt(), if (s.startMs != null && s.endMs != null) c?.avgHr(s.startMs, s.endMs) else null)
+                        SplitRow(label, (s.durationS!! / (s.distanceM / 1000)).toInt(), s.avgHr ?: if (s.startMs != null && s.endMs != null) c?.avgHr(s.startMs, s.endMs) else null)
                     }.filter { it.paceS > 0 }, a.sport)
                 }
                 if (parts.isNotEmpty()) {

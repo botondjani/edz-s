@@ -29,7 +29,9 @@ function alvasMentes(sorok) {
     sorok.sort((a, b) => a.datum < b.datum ? -1 : 1).forEach(s => {
       let i = napok.indexOf(s.datum);
       if (i < 0) i = napok.push(s.datum) - 1;
-      lap.getRange(i + 1, 1, 1, mezok.length).setValues([mezok.map(m => s[m] === undefined ? '' : s[m])]);
+      const sor = lap.getRange(i + 1, 1, 1, mezok.length);
+      const regi = sor.getValues()[0];   // ami most nem jött meg, az megmarad
+      sor.setValues([mezok.map((m, k) => s[m] === undefined ? regi[k] : s[m])]);
     });
   } catch (hiba) {
     console.error('Alvás: ' + hiba);   // az edzésterv szinkronja ettől még menjen tovább
@@ -49,7 +51,7 @@ alvasMentes(adat.alvas);
 5. Az appban Szinkronizálás; az „Alvás” lapon megjelennek a napok.
 
 Mezők: `datum` (az ébredés napja), `elalvas`, `ebredes` (óó:pp), `ora`, `pont` (az app saját, szigorú pontszáma), `mely`, `rem` (perc),
-`nyugalmi` (pulzus), `hrv` (ms). Ami nincs meg, üresen marad.
+`nyugalmi` (pulzus), `hrv` (ms). Ami nem jön meg, annál a korábbi érték marad, ha volt.
 
 ## Verseny és havi célok a telefonra
 
