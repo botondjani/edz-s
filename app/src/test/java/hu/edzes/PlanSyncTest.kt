@@ -83,6 +83,23 @@ class PlanSyncTest {
         assertTrue(""""allapot":"Kész"""" in sent(listOf(plans[0].copy(status = DONE))).single())
     }
 
+    @Test fun `elveszett valasz utan a visszavonas is kimegy`() {
+        for (change in listOf(plans[0].copy(status = SKIPPED), plans[0].copy(date = monday.plusDays(1).toEpochDay()))) {
+            val state = PlanSync.sending(listOf(change, plans[1]), known, from)   // elment, de nem jött rá válasz
+            assertTrue(PlanSync.waiting(plans, state, from))
+            val out = sent(plans, state).single()
+            assertTrue(out, """"kuldve":[{""" in out && """"allapot":"Jóváhagyva"}}""" in out)
+            assertEquals(state, PlanSync.sending(listOf(change, plans[1]), state, from))   // ismételt küldéstől nem hízik
+            assertTrue(merge(plans, listOf(ride, gym), state).run { delete.isEmpty() && update.isEmpty() && this.state.sent.isEmpty() })
+            assertEquals(state.sent, merge(plans, listOf(ride, gym), state, confirmed = false).state.sent)
+        }
+    }
+
+    @Test fun `jovahagyott javaslat a latott tartalommal megy`() {
+        val state = known.copy(mine = setOf("a1"), decided = mapOf("a1" to true))
+        assertTrue(""""cel":"60 perc · Z2"""" in sent(plans, state).single())
+    }
+
     @Test fun `tablazatbol jovo valtozas`() {
         val m = merge(plans, listOf(ride.copy(cel = "40 perc · Z2"), PlanRow("a5", "2027-01-09", "run", "Futás")))
         assertEquals(listOf(1L to "40 perc · Z2"), m.update.map { it.id to Json.decodeFromString<Workout>(it.workoutJson).target })

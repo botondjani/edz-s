@@ -73,7 +73,7 @@ class WidgetTest {
         val next = render("widget-kovetkezo-$suffix", Widgets.today(ctx, planned, listOf(run), today.plusDays(2)), 350, 66)
         assertEquals("Holnap" to "Tekerés", next.text(R.id.label) to next.text(R.id.title))
         val week = render("widget-het-$suffix", Widgets.week(ctx, planned, listOf(run), today), 350, 66)
-        assertEquals("1/4 kész" to "54 p", week.text(R.id.progress) to week.text(R.id.totals))
+        assertEquals("1/4 a tervből" to "54 p", week.text(R.id.progress) to week.text(R.id.totals))
         render("widget-gyors-$suffix", Widgets.quick(ctx), 350, 66)
 
         val race = Race("Teszt triatlon", "2027-06-12", listOf(1.5, 40.0, 10.0), Goal(1.4, 70.0, 14.0))

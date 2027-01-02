@@ -310,7 +310,7 @@ fun weekSummary(planned: List<Planned>, activities: List<Activity>, today: Local
     val time = if (minutes >= 60) "${minutes / 60} ó ${minutes % 60} p" else "$minutes p"
     return WeekSummary(
         days,
-        if (plans.isEmpty()) "${acts.size} edzés" else "${plans.count { it.status == "DONE" }}/${plans.size} kész",
+        if (plans.isEmpty()) "${acts.size} edzés" else "${plans.count { it.status == "DONE" }}/${plans.size} a tervből",
         if (acts.isEmpty()) "Ezen a héten még nem edzettél" else (listOf(time) + listOf("swim" to "úszás", "bike" to "bringa", "run" to "futás").mapNotNull { (sport, name) ->
             acts.filter { it.sport == sport }.sumOf { it.distanceM ?: 0.0 }.takeIf { it > 0 }?.let { "$name ${km(it)}" }
         }).joinToString(" · "),

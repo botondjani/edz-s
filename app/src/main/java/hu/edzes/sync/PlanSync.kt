@@ -51,12 +51,14 @@ const val APPROVED = "Jóváhagyva"
 
 /**
  * A terv két irányban: mit küldjünk a táblázatnak, és mit vegyünk át belőle. Az Android nélküli része itt van, hogy tesztelhető legyen.
- * known: a táblázat sorai, ahogy legutóbb egyeztek. mine: amit a telefonon átírtál; azt más nem írhatja felül, csak javasolhat helyette.
+ * known: a táblázat sorai, ahogy legutóbb egyeztek. mine: amit a telefonon átírtál vagy jóváhagytál; azt más nem írhatja felül, csak javasolhat
+ * helyette. sent: amit elküldtünk, de még nem jött rá válasz; lehet, hogy már a táblázatban van, ezért a visszavonását is el kell küldeni.
  */
 object PlanSync {
     @Serializable
     data class State(
         val known: Map<String, PlanRow> = emptyMap(), val mine: Set<String> = emptySet(),
+        val sent: Map<String, List<PlanRow>> = emptyMap(),
         val offers: List<PlanRow> = emptyList(), val decided: Map<String, Boolean> = emptyMap(), val busy: List<String> = emptyList(),
     )
     class Merge(val insert: List<Planned>, val update: List<Planned>, val delete: List<Planned>, val state: State)
@@ -80,7 +82,7 @@ object PlanSync {
     }
 
     /** Ami a telefonon más, mint amit a táblázatról tudunk. */
-    fun edits(local: List<Planned>, state: State, fromDay: Long) = local.filter { it.extId != null && it.date >= fromDay && edited(it, state.known[it.extId]) }
+    fun edits(local: List<Planned>, state: State, fromDay: Long) = local.filter { it.extId != null && it.date >= fromDay && (it.extId in state.sent || edited(it, state.known[it.extId])) }
 
     fun waiting(local: List<Planned>, state: State, fromDay: Long) = state.decided.isNotEmpty() || edits(local, state, fromDay).isNotEmpty()
 
@@ -93,10 +95,16 @@ object PlanSync {
             buildJsonObject {
                 put("azonosito", p.extId)
                 known?.takeIf { it.allapot.isNotEmpty() }?.let { put("volt", Json.encodeToJsonElement(it)) }
+                state.sent[p.extId]?.let { put("kuldve", Json.encodeToJsonElement(it)) }
                 put("uj", Json.encodeToJsonElement(if (p.activityId != null) row.copy(allapot = "") else row))
             }
         }
     }
+
+    /** Küldés előtt: ami most megy el, az a visszaigazolásig számon van tartva. */
+    fun sending(local: List<Planned>, state: State, fromDay: Long): State = state.copy(sent = state.sent + edits(local, state, fromDay).associate { p ->
+        p.extId!! to (state.sent[p.extId].orEmpty() + row(p, state.known[p.extId])).distinct()
+    })
 
     /**
      * A válasz átvétele. before: a telefon terve a kérés elküldésekor; amihez azóta hozzányúltál, azt most békén hagyjuk, és a következő küldéssel megy.
@@ -123,7 +131,7 @@ object PlanSync {
         val gone = delete.mapNotNull { it.extId }.toSet()
         val from = LocalDate.ofEpochDay(fromDay).toString()
         val kept = known.filter { (id, r) -> id !in gone && (r.datum >= from || id in byId && byId[id]!!.date >= fromDay) }
-        return Merge(insert, update, delete, state.copy(known = kept, mine = (state.mine + sentIds).filter { it in kept }.toSet()))
+        return Merge(insert, update, delete, state.copy(known = kept, sent = if (confirmed) emptyMap() else state.sent, mine = (state.mine + sentIds).filter { it in kept }.toSet()))
     }
 
     // A telefonon tárolt állapot
@@ -158,6 +166,8 @@ object PlanSync {
         change(ctx) { s ->
             s.copy(
                 offers = s.offers.filter { it.azonosito != offer.azonosito }, decided = s.decided + (offer.azonosito to yes),
+                // A jóváhagyott edzés úgy a tiéd, ahogy láttad: ha közben átírták, az új változat megint csak javaslat.
+                mine = if (yes && target == null) s.mine + offer.azonosito else s.mine,
                 known = if (yes && target == null) s.known + (offer.azonosito to offer.copy(allapot = APPROVED)) else s.known,
             )
         }

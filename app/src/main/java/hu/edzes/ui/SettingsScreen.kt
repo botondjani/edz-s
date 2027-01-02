@@ -116,9 +116,9 @@ fun SettingsScreen() {
         }
         Section("Edzés")
         Group {
-            Entry(SettingsPage.RACE, R.drawable.ic_next, MaterialTheme.colorScheme.primary, race?.let { "${it.name}, ${fmtDay(it.day)}" } ?: "Nincs megadva")
+            Entry(SettingsPage.RACE, R.drawable.ic_flag, MaterialTheme.colorScheme.primary, race?.let { "${it.name}, ${fmtDay(it.day)}" } ?: "Nincs megadva")
             Entry(SettingsPage.PULSE, R.drawable.ic_health, MaterialTheme.colorScheme.primary, "Max ${ctx.maxHr}" + (if (on("live_hr", true)) ", élő pulzus" else "") + if (on("auto_pause", true)) ", automatikus szünet" else "")
-            Entry(SettingsPage.VOICE, R.drawable.ic_run, MaterialTheme.colorScheme.primary, if (!on("voice", true)) "Kikapcsolva" else
+            Entry(SettingsPage.VOICE, R.drawable.ic_voice, MaterialTheme.colorScheme.primary, if (!on("voice", true)) "Kikapcsolva" else
                 listOfNotNull("Váltás", "részidő".takeIf { on("say_splits", false) }, "pulzus".takeIf { on("hr_every", false) }, "ivás".takeIf { on("drink", false) }).joinToString(", "))
         }
         Section("Kapcsolatok")

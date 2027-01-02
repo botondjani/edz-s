@@ -136,7 +136,7 @@ fun TodayScreen(onTraining: () -> Unit, onHealth: () -> Unit) {
         Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(today.format(WEEKDAY_DATE).replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.headlineLarge)
-                Text(greeting(LocalTime.now().hour, name) + (race?.let { countdown(it.day, today) }?.let { (n, unit) -> " $n $unit a versenyig." } ?: ""), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.outline)
+                Text(greeting(LocalTime.now().hour, name), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.outline)
             }
             if (syncing) CircularProgressIndicator(Modifier.offset(x = 12.dp).padding(12.dp).size(24.dp), strokeWidth = 2.dp)
             else IconButton(modifier = Modifier.offset(x = 12.dp), onClick = { scope.launch { Sync.run(ctx.applicationContext) } }) { Glyph(R.drawable.ic_sync, "Szinkronizálás") }
@@ -287,7 +287,7 @@ private fun HeroCard(p: Planned, onStart: (Workout, Long?) -> Unit) {
         if (!solid || entering) m.background(MaterialTheme.colorScheme.surfaceContainer) else m.background(color).drawBehind {
             // Óriás piktogram, a jobb szélen kilógva, mint egy versenyplakáton.
             val side = 210.dp.toPx()
-            translate(size.width - side * 0.74f, 20.dp.toPx()) { with(art) { draw(Size(side, side), alpha = 0.16f, colorFilter = ColorFilter.tint(ink)) } }
+            translate(size.width - side * 0.74f, 20.dp.toPx()) { with(art) { draw(Size(side, side), alpha = 0.14f, colorFilter = ColorFilter.tint(Color.Black)) } }
         }
     }, color = Color.Transparent, contentColor = ink) {
         Row(verticalAlignment = Alignment.CenterVertically) {

@@ -40,6 +40,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
+import java.util.concurrent.TimeUnit
 
 /**
  * Kapcsolat az Életem táblázattal egy Apps Script webappon át: onnan jön a jóváhagyott edzésterv és a javaslatok,
@@ -87,6 +88,7 @@ object Sheet {
             put("dontes", JsonArray(state.decided.map { (id, yes) -> buildJsonObject { put("azonosito", id); put("igen", yes) } }))
             if (health != null) put("alvas", JsonArray(nights(health, today.minusDays(DAYS))))
         }
+        PlanSync.change(ctx) { it.copy(sent = PlanSync.sending(planned, state, fromDay).sent) }
         val answer = post(config.url, body.toString())
         val rows = rows(answer, "terv")
         val offers = rows(answer, "javaslat")
@@ -104,7 +106,8 @@ object Sheet {
             // Amiről a válaszra várva döntöttél, az megmarad a következő küldésig.
             val decided = if (confirmed) s.decided - state.decided.keys else s.decided
             merge.state.copy(
-                known = merge.state.known + (s.known - state.known.keys), decided = decided,
+                known = merge.state.known + (s.known - state.known.keys), mine = merge.state.mine + (s.mine - state.mine),
+                sent = if (confirmed) emptyMap() else s.sent, decided = decided,
                 offers = offers.filter { it.azonosito !in decided && runCatching { it.planned() }.isSuccess },
                 busy = root["foglalt"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: s.busy,
             )
@@ -169,7 +172,8 @@ object Sheet {
 
     private suspend fun post(url: String, body: String): String = withContext(Dispatchers.IO) {
         // Az Apps Script a választ átirányítással adja vissza; az OkHttp GET-tel követi.
-        OkHttpClient().newCall(Request.Builder().url(url).post(body.toRequestBody("application/json".toMediaType())).build()).execute().use { r ->
+        // A script a másik futására is várhat, és a naptárakat is végigolvassa: ez akár fél perc.
+        OkHttpClient.Builder().readTimeout(90, TimeUnit.SECONDS).build().newCall(Request.Builder().url(url).post(body.toRequestBody("application/json".toMediaType())).build()).execute().use { r ->
             val text = r.body.string()
             check(r.isSuccessful && text.startsWith("{")) { "a táblázat scriptje nem válaszol jól (${r.code})" }
             text

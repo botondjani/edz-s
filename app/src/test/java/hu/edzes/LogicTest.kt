@@ -269,7 +269,7 @@ class LogicTest {
             listOf(plan(today, "swim", "DONE"), plan(today.plusDays(4), "run", "PLANNED"), plan(today.plusDays(9), "run", "PLANNED")),
             listOf(Activity(source = "app", sport = "run", title = "", startMs = ms(today.minusDays(1)), durationS = 5700, distanceM = 8000.0)), today,
         )
-        assertEquals("1/2 kész", w.progress)
+        assertEquals("1/2 a tervből", w.progress)
         assertEquals("1 ó 35 p · futás 8,00 km", w.totals)
         assertEquals(listOf(null, "run", "swim", null, null, null, "run"), w.days.map { it.sport })
         assertEquals(listOf(1, 2), w.days.withIndex().filter { it.value.done }.map { it.index })

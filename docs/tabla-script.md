@@ -12,7 +12,7 @@ Az app megnyitásakor és a terv minden módosítása után pár másodperccel (
 |---|---|
 | `kulcs`, `app: "edzes"`, `tol` | azonosítás, és hogy melyik naptól kell a terv |
 | `eredmenyek` | elvégzett edzések, `azonosito` szerint frissülnek |
-| `valtozas` | `{azonosito, volt, uj}`: amit a telefonon átírtál. `volt` = amit az app utoljára a táblázatban látott |
+| `valtozas` | `{azonosito, volt, kuldve, uj}`: amit a telefonon átírtál. `volt` = amit az app utoljára a táblázatban látott, `kuldve` = korábban elküldött, vissza nem igazolt változatok |
 | `dontes` | `{azonosito, igen}`: jóváhagyott vagy elutasított javaslat |
 | `alvas` | naponként `datum, elalvas, ebredes, ora, pont, mely, rem, nyugalmi, hrv`; a gyors szinkronból kimarad |
 
@@ -27,5 +27,6 @@ Az app megnyitásakor és a terv minden módosítása után pár másodperccel (
 
 ## Szabályok
 - **Ami a telefonon módosult, az az érvényes.** Ha közben más is átírta a sort, az ő változata `azonosito~1` azonosítóval „Javaslat” lesz.
-- A script a Claude naptár edzéseit a tervhez igazítja (áttevés, kihagyás, új cím). Más bejegyzéshez nem nyúl.
+- Ha más kihagyta vagy törölte a sorát annak, ami a telefonon módosult vagy ott lett jóváhagyva, a script visszaállítja, és a `figyelem` mezőben szól.
+- A script a Claude naptár edzéseit a tervhez igazítja (áttevés, kihagyás, új cím). Más bejegyzéshez nem nyúl. Ami nem sikerült, azt a következő szinkronnál újra próbálja.
 - Egy mellékes rész hibája (naptár, alvás, verseny) nem állítja meg a tervet.
