@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="hu.edzes.RollerTest" tests="15" skipped="0" failures="0" errors="0" timestamp="2027-01-02T11:57:40.729Z" hostname="runnervmtxfie" time="0.024">
+  <properties/>
+  <testcase name="lejatszo - levezetes, piheno, csere" classname="hu.edzes.RollerTest" time="0.001"/>
+  <testcase name="beepitett utvonalak" classname="hu.edzes.RollerTest" time="0.014"/>
+  <testcase name="tura - tav, emelkedo, helyzet" classname="hu.edzes.RollerTest" time="0.001"/>
+  <testcase name="GPX beolvasasa" classname="hu.edzes.RollerTest" time="0.001"/>
+  <testcase name="konnyebb valtozat" classname="hu.edzes.RollerTest" time="0.001"/>
+  <testcase name="gorgos edzesek" classname="hu.edzes.RollerTest" time="0.0"/>
+  <testcase name="fokozat a celzonahoz es a terephez" classname="hu.edzes.RollerTest" time="0.001"/>
+  <testcase name="foci kivalt egy konnyu edzest, de csak kerdesre" classname="hu.edzes.RollerTest" time="0.001"/>
+  <testcase name="terheles es regeneracio" classname="hu.edzes.RollerTest" time="0.001"/>
+  <testcase name="az ertekeles tanitja a fokozatot" classname="hu.edzes.RollerTest" time="0.0"/>
+  <testcase name="erosites a legutobbihoz kepest" classname="hu.edzes.RollerTest" time="0.001"/>
+  <testcase name="pulzuskuszas hosszu futason" classname="hu.edzes.RollerTest" time="0.001"/>
+  <testcase name="becsult sebesseg eszszeru es emelkedon lassabb" classname="hu.edzes.RollerTest" time="0.0"/>
+  <testcase name="forma egy szoban" classname="hu.edzes.RollerTest" time="0.001"/>
+  <testcase name="statisztika" classname="hu.edzes.RollerTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

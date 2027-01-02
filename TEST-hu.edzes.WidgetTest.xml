@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="hu.edzes.WidgetTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2027-01-02T11:57:40.762Z" hostname="runnervmtxfie" time="0.624">
+  <properties/>
+  <testcase name="sotet" classname="hu.edzes.WidgetTest" time="0.423"/>
+  <testcase name="vilagos" classname="hu.edzes.WidgetTest" time="0.201"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

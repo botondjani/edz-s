@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="hu.edzes.RaceTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2027-01-02T11:57:40.715Z" hostname="runnervmtxfie" time="0.012">
+  <properties/>
+  <testcase name="heti cel a tablazatbol" classname="hu.edzes.RaceTest" time="0.005"/>
+  <testcase name="visszaszamlalas" classname="hu.edzes.RaceTest" time="0.0"/>
+  <testcase name="havi savok" classname="hu.edzes.RaceTest" time="0.0"/>
+  <testcase name="uszas tervezett tavja" classname="hu.edzes.RaceTest" time="0.001"/>
+  <testcase name="verseny a tablazatbol" classname="hu.edzes.RaceTest" time="0.006"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

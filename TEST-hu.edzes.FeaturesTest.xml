@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="hu.edzes.FeaturesTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2027-01-02T11:57:37.942Z" hostname="runnervmtxfie" time="0.028">
+  <properties/>
+  <testcase name="sajat rekordok" classname="hu.edzes.FeaturesTest" time="0.005"/>
+  <testcase name="automatikus szunet" classname="hu.edzes.FeaturesTest" time="0.0"/>
+  <testcase name="erosites - mennyi legyen ma" classname="hu.edzes.FeaturesTest" time="0.001"/>
+  <testcase name="leggyorsabb szakasz" classname="hu.edzes.FeaturesTest" time="0.001"/>
+  <testcase name="csak cellal megadott edzes egy szakasz" classname="hu.edzes.FeaturesTest" time="0.0"/>
+  <testcase name="alvas es nulla tav a tablazatba" classname="hu.edzes.FeaturesTest" time="0.011"/>
+  <testcase name="gorgos utvonal idore" classname="hu.edzes.FeaturesTest" time="0.01"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

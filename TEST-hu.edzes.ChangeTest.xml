@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="hu.edzes.ChangeTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2027-01-02T11:57:37.928Z" hostname="runnervmtxfie" time="0.012">
+  <properties/>
+  <testcase name="megszokott focinapra nem tesz mast" classname="hu.edzes.ChangeTest" time="0.005"/>
+  <testcase name="regi rekordok" classname="hu.edzes.ChangeTest" time="0.001"/>
+  <testcase name="csere masik sportra" classname="hu.edzes.ChangeTest" time="0.002"/>
+  <testcase name="egymas utani futonapok" classname="hu.edzes.ChangeTest" time="0.001"/>
+  <testcase name="het atrakasa" classname="hu.edzes.ChangeTest" time="0.0"/>
+  <testcase name="hossz es atmeretezes" classname="hu.edzes.ChangeTest" time="0.003"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

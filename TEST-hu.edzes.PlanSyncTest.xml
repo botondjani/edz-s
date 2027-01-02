@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="hu.edzes.PlanSyncTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2027-01-02T11:57:40.690Z" hostname="runnervmtxfie" time="0.024">
+  <properties/>
+  <testcase name="beolvasas es hibas sorok" classname="hu.edzes.PlanSyncTest" time="0.007"/>
+  <testcase name="kihagyas es visszaallitas" classname="hu.edzes.PlanSyncTest" time="0.004"/>
+  <testcase name="elmaradt edzes uj napja" classname="hu.edzes.PlanSyncTest" time="0.001"/>
+  <testcase name="masik valtozat javaslatkent" classname="hu.edzes.PlanSyncTest" time="0.0"/>
+  <testcase name="elveszett valasz utan a visszavonas is kimegy" classname="hu.edzes.PlanSyncTest" time="0.004"/>
+  <testcase name="valtozatlan tervbol semmi nem megy" classname="hu.edzes.PlanSyncTest" time="0.001"/>
+  <testcase name="regi tarolt allapot atvetele" classname="hu.edzes.PlanSyncTest" time="0.002"/>
+  <testcase name="a szakaszok oda-vissza ugyanazok" classname="hu.edzes.PlanSyncTest" time="0.001"/>
+  <testcase name="tablazatbol jovo valtozas" classname="hu.edzes.PlanSyncTest" time="0.001"/>
+  <testcase name="jovahagyott javaslat a latott tartalommal megy" classname="hu.edzes.PlanSyncTest" time="0.001"/>
+  <testcase name="attett edzes kimegy es a tied marad" classname="hu.edzes.PlanSyncTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

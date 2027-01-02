@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="hu.edzes.LogicTest" tests="42" skipped="0" failures="0" errors="0" timestamp="2027-01-02T11:57:40.541Z" hostname="runnervmtxfie" time="0.077">
+  <properties/>
+  <testcase name="heti osszesito" classname="hu.edzes.LogicTest" time="0.013"/>
+  <testcase name="konnyebb nap csak ket jelnel" classname="hu.edzes.LogicTest" time="0.002"/>
+  <testcase name="dupla edzes felismerese a Stravaban" classname="hu.edzes.LogicTest" time="0.001"/>
+  <testcase name="ugyanaz az edzes masodszor nem megy fel" classname="hu.edzes.LogicTest" time="0.001"/>
+  <testcase name="folyamatos szakasz es resztav" classname="hu.edzes.LogicTest" time="0.002"/>
+  <testcase name="hoterkep ott a legerosebb, ahol a legtobb ido telt" classname="hu.edzes.LogicTest" time="0.002"/>
+  <testcase name="pulzuszonak, hisztogram, terheles" classname="hu.edzes.LogicTest" time="0.002"/>
+  <testcase name="a terv vegen nem all meg, a terven tuli reszt is meri" classname="hu.edzes.LogicTest" time="0.002"/>
+  <testcase name="edzes beolvasasa es osszefoglaloja" classname="hu.edzes.LogicTest" time="0.001"/>
+  <testcase name="Strava terv - atfedot osszekot, ujat feltolt, ismeretlent letolt" classname="hu.edzes.LogicTest" time="0.001"/>
+  <testcase name="kozredzes - gyakorlatonkenti sorozatokbol korok" classname="hu.edzes.LogicTest" time="0.0"/>
+  <testcase name="kezi sorozat a Tovabb gombbal teljesul" classname="hu.edzes.LogicTest" time="0.0"/>
+  <testcase name="a blokkok lepesekre bomlanak" classname="hu.edzes.LogicTest" time="0.0"/>
+  <testcase name="a lejatszo ido, tav es kezi leptetes alapjan halad" classname="hu.edzes.LogicTest" time="0.001"/>
+  <testcase name="TCX - GPS pontok pulzussal, GPS nelkul elosztott tavval" classname="hu.edzes.LogicTest" time="0.004"/>
+  <testcase name="intervall-szerkeszto edzese" classname="hu.edzes.LogicTest" time="0.001"/>
+  <testcase name="Strava utvonal" classname="hu.edzes.LogicTest" time="0.002"/>
+  <testcase name="Strava erőedzés JSON" classname="hu.edzes.LogicTest" time="0.004"/>
+  <testcase name="tempo a GPS pontokbol" classname="hu.edzes.LogicTest" time="0.001"/>
+  <testcase name="alvas osszesitese es pontszama" classname="hu.edzes.LogicTest" time="0.001"/>
+  <testcase name="sorozatok leirasa" classname="hu.edzes.LogicTest" time="0.0"/>
+  <testcase name="intervall blokk tavval is megadhato, de csak egyfelekeppen" classname="hu.edzes.LogicTest" time="0.001"/>
+  <testcase name="Strava-korok - szerkezetes edzesnel a szakaszok, kulonben a kilometerek" classname="hu.edzes.LogicTest" time="0.0"/>
+  <testcase name="belteri bicikli es uszas" classname="hu.edzes.LogicTest" time="0.012"/>
+  <testcase name="emelkedon es Z2-ben nem surget" classname="hu.edzes.LogicTest" time="0.001"/>
+  <testcase name="az utolso het az elozo napokhoz merve" classname="hu.edzes.LogicTest" time="0.0"/>
+  <testcase name="otthoni erosites" classname="hu.edzes.LogicTest" time="0.001"/>
+  <testcase name="a hibak helye es oka kiderul" classname="hu.edzes.LogicTest" time="0.002"/>
+  <testcase name="Eletem tabla - eredmeny" classname="hu.edzes.LogicTest" time="0.001"/>
+  <testcase name="TCX korok - szakaszok es a koztuk levo pihenok, tavveszteseg nelkul" classname="hu.edzes.LogicTest" time="0.005"/>
+  <testcase name="edzo csak tartos elteresnel szol, konnyu edzesen nem hajszol" classname="hu.edzes.LogicTest" time="0.0"/>
+  <testcase name="atlagpulzus a hisztogrambol" classname="hu.edzes.LogicTest" time="0.0"/>
+  <testcase name="tempocel vezet, de a pulzuscel erosebb" classname="hu.edzes.LogicTest" time="0.001"/>
+  <testcase name="terv es teny a vegen" classname="hu.edzes.LogicTest" time="0.002"/>
+  <testcase name="gyakorlatnevek Strava-azonositora" classname="hu.edzes.LogicTest" time="0.001"/>
+  <testcase name="naplo nyito mondatai" classname="hu.edzes.LogicTest" time="0.002"/>
+  <testcase name="edzesnaplo Claude-nak" classname="hu.edzes.LogicTest" time="0.002"/>
+  <testcase name="kilometeres reszidok" classname="hu.edzes.LogicTest" time="0.0"/>
+  <testcase name="Bluetooth pulzus ertelmezese" classname="hu.edzes.LogicTest" time="0.001"/>
+  <testcase name="terkep-kivagas" classname="hu.edzes.LogicTest" time="0.0"/>
+  <testcase name="diagramok kerek beosztasa" classname="hu.edzes.LogicTest" time="0.001"/>
+  <testcase name="Strava duplikatum felismerese" classname="hu.edzes.LogicTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
