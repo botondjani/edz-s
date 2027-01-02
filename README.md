@@ -2,14 +2,15 @@
 
 Személyes, offline-first Android edzésapp. Nincs saját szerver: minden adat a telefonon van.
 
-- **Edzésterv**: az Életem táblázatból érkezik, amit Claude ír és te hagysz jóvá; az eredmény oda megy vissza.
+- **Edzésterv**: az Életem táblázatból érkezik, amit Claude ír és te hagysz jóvá, akár az appban egy koppintással;
+  amit a telefonon átírsz vagy elvégzel, az visszakerül a táblázatba. Ha ugyanazt máshol is átírták, a tiéd marad, a másik javaslat lesz.
   Formátum: [`docs/edzesterv.md`](docs/edzesterv.md).
 - **Négy fül**: a *Ma* a mai edzést, a következőt, a hetet (koppintásra napról napra), a mai alvást és a versenyt mutatja; az *Edzések*
   egymás alatt az indítást, a lapozható heti tervet és a korábbi edzéseket; a *Statisztika* a trendeket; az *Egészség* az alvást és
   az életjeleket. Az utóbbi kettőn elöl a lényeg áll szövegben és nagy számokkal, a diagramok és a magyarázat koppintásra nyílnak.
 - **Változtatnék**: a terv bármelyik edzése két koppintással lehet másik sport, más hossz vagy más nap, vagy kihagyható; a hét hátralévő része
   egyben is átrakható. Az app előre megmutatja, mi lesz belőle, szól két egymás utáni futónapnál, kerüli a megszokott focinapot, a jó napon lévő edzéshez nem nyúl, és csak jóváhagyás után ír.
-  Aznap visszavonható. A táblázatba a módosítás nem megy vissza, csak az elvégzett edzés.
+  Aznap visszavonható. Az elmaradt edzést az app felajánlja egy olyan napra, ahova befér.
 - **Megjelenés**: világos, sötét vagy a telefon szerint (Beállítások teteje). A widgetek mindig a telefon témáját követik.
 - **Személyes fájl**: JSON, amit a Beállítások → Mentés és visszaállítás oldalon lehet betölteni (`edzesProfil`, `name`, `maxHr`, `roller`, `race`, `todos`, `bests`).
   Csak a telefonon tárolódik; a kódban és az APK-ban nincs személyes adat.
@@ -30,7 +31,7 @@ Személyes, offline-first Android edzésapp. Nincs saját szerver: minden adat a
   térképpel és magassági metszettel. Négy kész útvonal van benne (Tihany, Velencei-tó, János-hegy, Alpe d'Huez; útvonal: brouter.de,
   adat: © OpenStreetMap-közreműködők, ODbL). Több túra is futhat, mindegyik onnan folytatódik, ahol abbamaradt. Videó mellé kis lebegő
   ablak (kép a képben). A Stravára virtuális tekerésként (`VirtualRide`) megy, ha azt nem fogadja el, beltériként.
-- **Verseny** (Ma fül): mennyi van hátra, és hol tartasz a havi úszás-, bringa- és futáscélban; jel mutatja, hol tartanál egyenletes tempóval.
+- **Verseny** (Ma fül): mennyi van hátra, a felkészülés hétről hétre oszlopokban, a heti cél és ami még hiányzik belőle, és hol tartasz a havi úszás-, bringa- és futáscélban; jel mutatja, hol tartanál egyenletes tempóval.
   A bringánál az idő számít, mert a görgő távja becslés. Megadható a Beállításokban, vagy jöhet a táblázatból havi célokkal.
 - **Widgetek**: Verseny, Visszaszámláló, Hogy vagy ma?, Mai edzés, Heti haladás, Gyorsindítás. A Beállítások → Widgetek oldalról is kitehetők.
 - **Úszás terv szerint**: a tervezett méter edzés közben látszik, a végén előre be van írva, és átírható.

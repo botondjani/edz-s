@@ -1,8 +1,9 @@
 # Az edzésterv formátuma
 
 A terv az Életem táblázat **Edzésterv** lapjáról érkezik, soronként egy edzés: Dátum, Sport, Edzés (cím), Cél,
-Szakaszok (JSON), Megjegyzés, Állapot, Azonosító. Az app csak a „Jóváhagyva” állapotú sorokat veszi át, a hibás sorra
-a főképernyőn figyelmeztet.
+Szakaszok (JSON), Megjegyzés, Állapot, Azonosító. Az app a „Jóváhagyva” állapotú sorokat veszi át, a jövőbeli „Javaslat” sorokat
+jóváhagyásra kínálja, a hibás sorra a főképernyőn figyelmeztet. A `~` jelű azonosító ütközésből keletkezett javaslat, kézzel ne írd át.
+A szinkron szabályai: `docs/tabla-script.md`.
 
 - **Cél**: szöveg. `Z1`–`Z5` esetén az app pulzus szerint vezet, tempónál (pl. `6:45–7:00/km`) tempó szerint; ha mindkettő
   van, a pulzus az erősebb. Egyszerű edzésnél ennyi elég, a Szakaszok maradhat üresen:
