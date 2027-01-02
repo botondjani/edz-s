@@ -106,6 +106,7 @@ data class PlayerState(
     val tourM: Double = 0.0,         // …és hol tartunk rajta
     val autoPaused: Boolean = false, // magától állt meg, mert megálltál
     val startsInS: Int? = null,      // indulás előtti visszaszámlálás; null = már megy az edzés
+    val reached: Step? = null,       // megvan a terv: az utolsó szakasza; a stepMs és a stepDistM már a terven túli rész
 )
 
 /** A futó edzés elérése a felületről. Minden hívás a fő szálon történik. */
@@ -202,6 +203,7 @@ class PlayerService : Service() {
     private var saidClimbM = -1.0
     private var lastTourPointMs = 0L
     private var nextDrinkMs = DRINK_MS
+    private var nextOverMs = OVER_MS
     private val roller get() = workout.sport == "indoor"
 
     private fun tourM() = tourFromM + totalDistM
@@ -265,15 +267,21 @@ class PlayerService : Service() {
     /** Az aktuális lépés célja; szakaszok nélküli edzésnél az edzésé. Pihenőnél nincs. */
     private fun target(): String? = engine.current.let { step ->
         when {
-            step == null -> workout.target.takeIf { engine.steps.isEmpty() }
+            // A terven túl a csak céllal megadott edzés célja marad érvényben.
+            step == null -> if (engine.steps.isEmpty()) workout.target else engine.steps.last().info.takeIf { reached() != null && workout.blocks.isEmpty() }
             step.rest -> null
             else -> step.info
         }
     }
 
+    /** Megvan a terv, de az edzés addig megy, amíg be nem fejezed: a terv utolsó szakasza, különben null. */
+    private fun reached(): Step? = engine.steps.lastOrNull()?.takeIf { engine.reached && isCardio(workout.sport) }
+
     private fun driftNow(): Drift? {
         val t = target()
         return drift(zoneNow(), targetZone(t), pace(), targetPace(t).takeIf { workout.sport != "bike" })
+            // A terven túl lazítani szabad, ott nem hajtunk.
+            .takeUnless { engine.current == null && reached() != null && (it == Drift.HR_LOW || it == Drift.TOO_SLOW) }
     }
 
     /** Az indulás előtti másodpercek: az óra még nem megy, de a GPS és a pulzusmérő már kapcsolódik. */
@@ -327,6 +335,10 @@ class PlayerService : Service() {
             // Görgőn a fokozatváltás után lassabban áll be a pulzus, az alacsonyra két percig várunk.
             val off = driftNow().takeUnless { it == Drift.HR_LOW && roller && stepMs < 120_000 }
             if (!engine.paused && coach.check(now, stepMs, off) != null) say(advice(off!!), flush = false)
+            if (reached() != null && engine.stepMs >= nextOverMs) {
+                say("${nextOverMs / 60_000} perccel a terven túl", flush = false)
+                nextOverMs += OVER_MS
+            }
             if (engine.totalMs >= nextDrinkMs) {
                 nextDrinkMs += DRINK_MS
                 if (isCardio(workout.sport) && workout.sport != "swim" && prefs.getBoolean("drink", false)) say("Igyál pár kortyot", flush = false)
@@ -414,7 +426,8 @@ class PlayerService : Service() {
         plannedId = pid
         val old = if (Player.restore) Sessions.load(this) else null
         Player.restore = false
-        engine = old?.run { Engine(steps, index, stepMs, totalMs, stepDistM) } ?: Engine(w.steps())
+        engine = old?.run { Engine(steps, index, stepMs, totalMs, stepDistM, reached) } ?: Engine(w.steps())
+        nextOverMs = (engine.stepMs / OVER_MS + 1) * OVER_MS
         startWallMs = old?.startMs ?: System.currentTimeMillis()
         stepStartMs = old?.stepStartMs ?: startWallMs
         lastTick = SystemClock.elapsedRealtime()
@@ -514,7 +527,11 @@ class PlayerService : Service() {
                     log += SetLog(activityId = 0, exercise = e.step.exercise, durationS = e.step.durationS, strava = e.step.strava)
             }
             is Engine.Event.Countdown -> signal(long = false)
-            Engine.Event.End -> { signal(long = true); say("Edzés vége") }
+            Engine.Event.End -> {
+                signal(long = true)
+                nextOverMs = OVER_MS
+                say(if (isCardio(workout.sport)) "${goalText(reached(), engine.steps.size)}, a felvétel megy tovább" else "Minden gyakorlat kész")
+            }
         }
         publish()
     }
@@ -525,7 +542,7 @@ class PlayerService : Service() {
             engine.stepMs, engine.totalMs, engine.stepDistM, engine.paused, gps,
             totalDistM, pace(), heartRate, engine.remainingMs()?.let { (it + 999) / 1000 },
             zoneNow(), targetZone(target()), targetPace(target()), driftNow(), hrStatus, splits.times.toList(), splits.splitM,
-            gear(), speedMs?.takeIf { roller }?.let { it * 3.6 }, tour, tourM(), autoPaused, secondsToStart(),
+            gear(), speedMs?.takeIf { roller }?.let { it * 3.6 }, tour, tourM(), autoPaused, secondsToStart(), reached(),
         )
         if (shownStep != engine.index) {
             shownStep = engine.index
@@ -546,7 +563,7 @@ class PlayerService : Service() {
     private fun notification() = NotificationCompat.Builder(this, App.CHANNEL)
         .setSmallIcon(hu.edzes.R.drawable.ic_notification)
         .setContentTitle(workout.title)
-        .setContentText(engine.current?.let { "${it.title} ${it.info}" } ?: "Edzés folyamatban")
+        .setContentText(engine.current?.let { "${it.title} ${it.info}" } ?: if (reached() != null) "Terven túl, a felvétel megy tovább" else "Edzés folyamatban")
         .setOngoing(true)
         .setContentIntent(
             PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
@@ -579,7 +596,7 @@ class PlayerService : Service() {
     private fun saveSession(): Session {
         val s = Session(
             workout, plannedId, startWallMs, System.currentTimeMillis(), engine.steps, engine.index, engine.stepMs, engine.totalMs,
-            engine.stepDistM, stepStartMs, totalDistM, gps, log.toList(), splits.times.toList(), splits.lastMs, splitEnds.toList(), gearShift, estimated = roller,
+            engine.stepDistM, stepStartMs, totalDistM, gps, log.toList(), splits.times.toList(), splits.lastMs, splitEnds.toList(), gearShift, estimated = roller, reached = engine.reached,
         )
         val points = track.drop(savedPoints)
         val hr = hrSamples.drop(savedHr).map { (ms, bpm) -> TrackPoint(ms, hr = bpm) }
@@ -641,12 +658,19 @@ class PlayerService : Service() {
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
         private const val START_DELAY_MS = 5000L
         private const val HR_SAY_MS = 150_000L
+        private const val OVER_MS = 5 * 60_000L
         private const val DRINK_MS = 15 * 60_000L
         const val EASIER = "hu.edzes.EASIER"
         const val HARDER = "hu.edzes.HARDER"
         const val PAUSE = "hu.edzes.PAUSE"
         private val LAST_ROUND = Regex("(\\d+)/(\\d+)\\. kör(?!.*kör)")
     }
+}
+
+/** "40 perc megvan"; több szakasznál az egész terv. reached null: az utolsó szakaszt átugrották. */
+fun goalText(reached: Step?, steps: Int): String {
+    val goal = reached?.takeIf { steps == 1 }?.let { it.durationS?.let(::fmtSecs) ?: it.distanceM?.let(::fmtMeters) }
+    return if (reached == null) "Minden szakasz kész" else "${goal ?: "A terv"} megvan"
 }
 
 /** Befejezett (vagy félbeszakadt) edzés mentése az adatbázisba; az új edzés azonosítóját adja vissza. */

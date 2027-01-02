@@ -20,6 +20,7 @@ Személyes, offline-first Android edzésapp. Nincs saját szerver: minden adat a
   Súlyzós edzés sorozatnaplóval és pihenő-visszaszámlálóval; Intervall-szerkesztő (bemelegítés, N × munka idő vagy táv
   szerint + pihenő, levezetés), sablonként menthető. Magyar hangbemondás, zárolt képernyő mellett is; kilométerenként
   a km ideje, átlagtempó és pulzus (képernyőn is), intervallnál részidők; kérésre 2,5 percenként pulzusbemondás.
+  A terv végén az edzés nem áll le: hang jelez, a képernyő sárgára vált és „+2:15” formában méri a ráadást, amíg be nem fejezed; öt percenként be is mondja.
   Köredzés: a tervezett edzés „▶ Körökben” gombjával a gyakorlatok körönként váltakoznak.
 - **Görgő** (a Beállításokban kapcsolható be: „Van görgőm”; mechanikus, hat fokozat, mérés nélkül): könnyű tekerés időre vagy távra, 4×4 intervall vagy csak indítás. Az app
   a célzónához és a terephez fokozatot ajánl, a pulzus eltérésekor arrébb lép, és az edzés utáni értékelésből tanul. A táv és

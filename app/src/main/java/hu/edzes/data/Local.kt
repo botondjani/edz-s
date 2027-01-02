@@ -97,6 +97,7 @@ data class Session(
     val splits: List<Int>, val splitsMs: Long, val splitEnds: List<Long>,
     val gearShift: Int = 0,             // görgőn: könnyebb / nehezebb az ajánlottnál
     val estimated: Boolean = false,     // a táv becslés
+    val reached: Boolean = false,       // a terv megvolt, már azon túl jár
 )
 
 /** Edzés közben 10 mp-enként lemezre írjuk az állapotot; a pontokat és a pulzusmintákat hozzáfűzzük. */

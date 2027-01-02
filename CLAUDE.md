@@ -34,6 +34,7 @@ Személyes Android edzőapp (Kotlin, Compose, Room, Health Connect, `hu.edzes`).
 - A Beállítások főoldala csak állapotot mutat, minden más a sorok mögött van. Kivétel a tetején a világos/sötét választó: azt látni akarja.
 - Magyarázó szöveg nem áll kint az oldalakon: kis ⓘ gomb mögé megy (`CardTitle(info = …)`, `Info`).
 - A vissza gomb előbb a Ma fülre visz, csak onnan lép ki. A Ma fülön nincs legutóbbi edzés.
+- Az edzés a terv végén nem áll le: jelez, bemondja, és a terven túli részt „+” jellel méri, amíg a felhasználó be nem fejezi. Szakaszok között magától lép.
 - Görgőt csak bekapcsolt „Van görgőm” mellett ajánl az app.
 - Minden oldal görgetése `pageScroll`, hogy a tetején és az alján ugyanúgy, ellenállással rugózzon.
 - Minden widget egy sor magas (4×1, a visszaszámláló 2×1).

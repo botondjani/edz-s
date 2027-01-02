@@ -1,5 +1,6 @@
 package hu.edzes.ui
 
+import hu.edzes.player.goalText
 import hu.edzes.model.swimMeters
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -127,6 +128,7 @@ fun PlayerScreen(state: PlayerState) {
     val color = sportColor(state.workout.sport)
     // Intervallnál ránézésre látszódjon, hogy munka vagy pihenő van.
     val tint = when {
+        state.reached != null -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.22f)
         step == null || step.manual -> Color.Transparent
         step.rest -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.22f)
         else -> color.copy(alpha = 0.16f)
@@ -160,7 +162,8 @@ fun PlayerScreen(state: PlayerState) {
                     if (step?.title != COOLDOWN.name) TextButton(onClick = { Player.coolDown() }) { Text("Levezetés") }
                     TextButton(onClick = { (view.context as? MainActivity)?.shrink() }) { Text("Kis ablak") }
                 }
-                TextButton(onClick = { finishing = true }) { Text("Befejezés") }
+                if (state.reached != null) Button(onClick = { finishing = true }) { Text("Befejezés") }
+                else TextButton(onClick = { finishing = true }) { Text("Befejezés") }
             }
         }
     }
@@ -204,7 +207,12 @@ private fun ColumnScope.PlayerBody(state: PlayerState, entered: MutableMap<Strin
     if (tour != null) {
         // A térkép mellett kisebb számmal, hogy minden kiférjen.
         Text(stepClock(state), style = numberStyle(56), maxLines = 1)
-        Text(listOfNotNull(step?.title ?: if (state.stepCount == 0) "Eltelt idő" else "Minden szakasz kész", state.next?.let { "utána ${it.title}" }).joinToString(" · "), style = MaterialTheme.typography.titleMedium, maxLines = 1)
+        Text(listOfNotNull(step?.title ?: if (state.stepCount == 0) "Eltelt idő" else goalText(state.reached, state.stepCount), "terven túl".takeIf { state.reached != null }, state.next?.let { "utána ${it.title}" }).joinToString(" · "), style = MaterialTheme.typography.titleMedium, maxLines = 1)
+    } else if (state.reached != null) {
+        // A terv megvan, de az edzés megy tovább: a fő szám a ráadás, az összes idő fent marad.
+        Text(goalText(state.reached, state.stepCount), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center)
+        Text(stepClock(state), style = numberStyle(if (state.reached.distanceM != null) 64 else 92), color = MaterialTheme.colorScheme.tertiary, maxLines = 1, softWrap = false)
+        Text("terven túl", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.tertiary)
     } else if (step == null && cardio) {
         // Szabad futás/kerékpár, vagy a szakaszok elfogytak: a fő szám az eltelt idő.
         BigNumber(fmtClock(state.totalMs / 1000))
@@ -284,7 +292,7 @@ private fun BigPages(state: PlayerState, modifier: Modifier, full: @Composable C
             val size = with(LocalDensity.current) { minOf(maxWidth * 0.32f, maxHeight * 0.24f).toSp().value.toInt() }
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (page == 0) return@Column full()
-                Text(listOfNotNull(state.step?.title, state.step?.let { if (it.distanceM != null) "még " + fmtMeters((it.distanceM - state.stepDistM).toInt().coerceAtLeast(0)) else if (it.durationS != null) "még " + stepClock(state) else null }).joinToString(" · "), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleLarge, maxLines = 1)
+                Text(listOfNotNull("Terven túl ${stepClock(state)}".takeIf { state.reached != null }, state.step?.title, state.step?.let { if (it.distanceM != null) "még " + fmtMeters((it.distanceM - state.stepDistM).toInt().coerceAtLeast(0)) else if (it.durationS != null) "még " + stepClock(state) else null }).joinToString(" · "), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleLarge, maxLines = 1)
                 Spacer(Modifier.height(8.dp))
                 StatusLine(state)
                 Spacer(Modifier.weight(1f))

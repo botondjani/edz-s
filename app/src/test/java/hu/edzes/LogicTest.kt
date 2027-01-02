@@ -151,6 +151,7 @@ class LogicTest {
         assertEquals(listOf(Event.Done(steps[1], false), Event.Started(steps[2])), e.next())
         assertEquals(listOf(Event.Done(steps[2], false), Event.End), e.next())
         assertNull(e.current)
+        assertFalse(e.reached)
         assertEquals(emptyList<Event>(), e.next())
         assertEquals(listOf(Event.Started(steps[0])), e.append(listOf(steps[0])))
         assertEquals((596 + 4 + 95 + 10) * 1000L, e.totalMs)
@@ -161,6 +162,22 @@ class LogicTest {
         val e = Engine(steps)
         assertEquals(emptyList<Event>(), e.tick(30_000))
         assertEquals(listOf(Event.Done(steps[0], true, 30_000), Event.Started(steps[1])), e.next())
+    }
+
+    @Test fun `a terv vegen nem all meg, a terven tuli reszt is meri`() {
+        val goal = Workout("Könnyű futás", "run", target = "40 perc · Z2").steps()
+        val e = Engine(goal)
+        assertEquals(listOf(Event.Done(goal[0], true, 2_400_000), Event.End), e.tick(2_400_000))
+        e.tick(135_000); e.addDistance(350.0)
+        assertTrue(e.reached)
+        assertEquals(listOf(135_000L, 2_535_000L), listOf(e.stepMs, e.totalMs))
+        assertEquals(350.0, e.stepDistM, 0.0)
+        assertEquals("40 perc megvan", hu.edzes.player.goalText(goal[0], 1))
+        assertEquals("A terv megvan", hu.edzes.player.goalText(goal[0], 3))
+        // Levezetés a ráadás után: új szakasz, nulláról.
+        e.finishWith(goal)
+        assertFalse(e.reached)
+        assertEquals(0L, e.stepMs)
     }
 
     private fun activity(id: Long, startMin: Int, durMin: Int, stravaId: Long? = null) =

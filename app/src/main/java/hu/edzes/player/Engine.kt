@@ -3,7 +3,7 @@ package hu.edzes.player
 import hu.edzes.model.Step
 
 /** Az edzéslejátszó állapotgépe. Tiszta logika: az időt és a távot kívülről kapja. */
-class Engine(steps: List<Step>, index: Int = 0, stepMs: Long = 0, totalMs: Long = 0, stepDistM: Double = 0.0) {
+class Engine(steps: List<Step>, index: Int = 0, stepMs: Long = 0, totalMs: Long = 0, stepDistM: Double = 0.0, reached: Boolean = false) {
     sealed interface Event {
         data class Started(val step: Step) : Event
         /** ms / distM: a lépésen ténylegesen töltött idő és megtett táv. */
@@ -18,6 +18,8 @@ class Engine(steps: List<Step>, index: Int = 0, stepMs: Long = 0, totalMs: Long 
     var stepMs = stepMs; private set
     var totalMs = totalMs; private set
     var stepDistM = stepDistM; private set
+    /** Az utolsó szakasz is megvolt (nem átugorva): innen a stepMs és a stepDistM a terven túli idő és táv. */
+    var reached = reached; private set
     var paused = false
 
     val current get() = list.getOrNull(index)
@@ -26,8 +28,7 @@ class Engine(steps: List<Step>, index: Int = 0, stepMs: Long = 0, totalMs: Long 
     fun tick(dtMs: Long): List<Event> {
         if (paused) return emptyList()
         totalMs += dtMs
-        val step = current ?: return emptyList()
-        val limitMs = step.durationS?.times(1000L)
+        val limitMs = current?.durationS?.times(1000L)
         val leftBefore = limitMs?.let(::secondsLeft)
         stepMs += dtMs
         if (limitMs == null) return emptyList()
@@ -40,7 +41,7 @@ class Engine(steps: List<Step>, index: Int = 0, stepMs: Long = 0, totalMs: Long 
 
     /** GPS-ből mért megtett táv; táv alapú szakaszt a cél elérésekor léptet. */
     fun addDistance(meters: Double): List<Event> {
-        if (paused || current == null) return emptyList()
+        if (paused) return emptyList()
         stepDistM += meters
         val goal = current?.distanceM ?: return emptyList()
         return if (stepDistM >= goal) advance(true) else emptyList()
@@ -59,14 +60,16 @@ class Engine(steps: List<Step>, index: Int = 0, stepMs: Long = 0, totalMs: Long 
     fun prev(): List<Event> {
         if (index == 0) return emptyList()
         index--
-        stepMs = 0; stepDistM = 0.0
+        stepMs = 0; stepDistM = 0.0; reached = false
         return listOf(Event.Started(list[index]))
     }
 
     fun append(more: List<Step>): List<Event> {
         val wasAtEnd = current == null
         list += more
-        return if (wasAtEnd && more.isNotEmpty()) listOf(Event.Started(list[index])) else emptyList()
+        if (!wasAtEnd || more.isEmpty()) return emptyList()
+        stepMs = 0; stepDistM = 0.0; reached = false
+        return listOf(Event.Started(list[index]))
     }
 
     /** A hátralévő lépések helyett ezek jönnek, azonnal (pl. levezetés); az eddigi idő és táv megmarad. */
@@ -75,7 +78,7 @@ class Engine(steps: List<Step>, index: Int = 0, stepMs: Long = 0, totalMs: Long 
         if (done != null) index++
         list.subList(index, list.size).clear()
         list += last
-        stepMs = 0; stepDistM = 0.0
+        stepMs = 0; stepDistM = 0.0; reached = false
         return listOfNotNull(done, Event.Started(list[index]))
     }
 
@@ -97,6 +100,7 @@ class Engine(steps: List<Step>, index: Int = 0, stepMs: Long = 0, totalMs: Long 
         val done = Event.Done(list[index], completed, stepMs, stepDistM)
         index++
         stepMs = 0; stepDistM = 0.0
+        reached = completed && current == null
         return listOf(done, current?.let { Event.Started(it) } ?: Event.End)
     }
 }

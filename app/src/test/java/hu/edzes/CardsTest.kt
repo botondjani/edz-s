@@ -234,6 +234,21 @@ class CardsTest {
         captureScreenRoboImage("build/outputs/roborazzi/futas-nagy-pulzus.png")
     }
 
+    @Test fun `terven tul megy tovabb es latszik`() {
+        val goal = Step("Könnyű futás", "Z2", durationS = 2400)
+        val s = PlayerState(Workout("Könnyű futás", "run", target = "40 perc · Z2"), 1, 1, null, null, 135_000, 2_535_000, 350.0, false, true, 7200.0, 351, 142, null, 2, 2, splits = listOf(355, 349, 351), reached = goal)
+        show { PlayerScreen(s) }
+        rule.onNodeWithText("40 perc megvan").assertExists()
+        rule.onNodeWithText("+2:15").assertExists()
+        rule.onNodeWithText("42:15").assertExists()
+        captureScreenRoboImage("build/outputs/roborazzi/terven-tul-ido.png")
+        show { PlayerScreen(s.copy(reached = Step("Könnyű futás", distanceM = 7000))) }
+        rule.onNodeWithText("+0,35 km").assertExists()
+        captureScreenRoboImage("build/outputs/roborazzi/terven-tul-tav.png")
+        show { PlayerScreen(s.copy(workout = Workout("Görgőzés", "indoor"), gear = 3, speedKmh = 27.0, gps = false)) }
+        captureScreenRoboImage("build/outputs/roborazzi/terven-tul-gorgo.png")
+    }
+
     @Test fun `erosites javaslat es uj rekord`() {
         fun day(ago: Long) = today.minusDays(ago).atTime(0, 1).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         fun log(id: Long, vararg reps: Int) = reps.map { SetLog(activityId = id, exercise = "Evezés", reps = it, weightKg = 15.0) }
