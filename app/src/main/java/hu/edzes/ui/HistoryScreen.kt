@@ -1,5 +1,6 @@
 package hu.edzes.ui
 
+import hu.edzes.model.PlanResult
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.LocalContentColor
 import hu.edzes.model.minuteTicks
@@ -185,6 +186,8 @@ fun ActivityDialog(a: Activity, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var logs by remember(a.id) { mutableStateOf(emptyList<SetLog>()) }
     var curves by remember(a.id) { mutableStateOf<Curves?>(null) }
+    var result by remember(a.id) { mutableStateOf<PlanResult?>(null) }
+    LaunchedEffect(a) { result = planResult(ctx, a) }
     var loading by remember(a.id) { mutableStateOf(true) }
     var needsConsent by remember(a.id) { mutableStateOf(false) }
     var reload by remember(a.id) { mutableIntStateOf(0) }
@@ -249,6 +252,7 @@ fun ActivityDialog(a: Activity, onDismiss: () -> Unit) {
                     (a.tour?.let { "Virtuális túra: $it. " } ?: "") + "A táv és a sebesség becslés, mert a görgő nem méri.",
                     Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
                 )
+                result?.let { Text(it.text, Modifier.padding(top = 8.dp)) }
                 feedback?.let { Text("Nehézség: ${DIFFICULTY[it.difficulty - 1].lowercase()}" + (it.note?.let { n -> ". $n" } ?: ""), Modifier.padding(top = 8.dp)) }
 
                 val c = curves

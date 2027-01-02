@@ -1,5 +1,7 @@
 package hu.edzes.ui
 
+import hu.edzes.model.planResult
+import hu.edzes.model.PlanResult
 import hu.edzes.data.Profiles
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.border
@@ -60,6 +62,10 @@ private fun learnGear(ctx: Context, activityId: Long, difficulty: Int) {
     }
 }
 
+/** Az edzéshez tartozó terv és ami lett belőle; null, ha terv nélkül ment. */
+suspend fun planResult(ctx: Context, a: Activity): PlanResult? =
+    ctx.dao.allPlanned().firstOrNull { it.activityId == a.id }?.let { planResult(it.workout(), a, ctx.maxHr) }
+
 val DIFFICULTY = listOf("Nagyon könnyű", "Könnyű", "Közepes", "Nehéz", "Nagyon nehéz")
 
 /** Edzés után: mi lett belőle, és milyen nehéz volt. Egy koppintás elég, a szöveg nem kötelező. */
@@ -73,6 +79,8 @@ fun FeedbackScreen(activityId: Long, onDone: () -> Unit) {
         activity = ctx.dao.activity(activityId)
         ctx.dao.feedback(activityId).first()?.let { difficulty = it.difficulty; note = it.note.orEmpty() }
     }
+    var result by remember(activityId) { mutableStateOf<PlanResult?>(null) }
+    LaunchedEffect(activity) { result = activity?.let { planResult(ctx, it) } }
     var sets by remember(activityId) { mutableStateOf(emptyList<String>()) }
     LaunchedEffect(activity) {
         val a = activity?.takeIf { !isCardio(it.sport) } ?: return@LaunchedEffect
@@ -100,6 +108,12 @@ fun FeedbackScreen(activityId: Long, onDone: () -> Unit) {
                         val times = (1..5).filter { z[it] >= 30 }.joinToString(" · ") { "Z$it ${fmtClock(z[it].toLong())}" }
                         if (times.isNotEmpty()) Text(times, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
                     }
+                }
+            }
+            result?.let {
+                Panel {
+                    Text(it.title, style = MaterialTheme.typography.titleLarge)
+                    Text(it.text, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyLarge)
                 }
             }
             if (records.isNotEmpty()) Panel(color = MaterialTheme.colorScheme.tertiaryContainer) {

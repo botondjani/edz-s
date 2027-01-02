@@ -228,6 +228,8 @@ class CardsTest {
 
     @Test fun `nagy szamok pulzussal`() {
         show { PlayerScreen(PlayerState(Workout("Könnyű futás", "run", target = "40 perc · Z2"), 0, 1, Step("Könnyű futás", "Z2", durationS = 2400), null, 1_210_000, 1_210_000, 3450.0, false, true, 3450.0, 351, 142, 1190, 2, 2, splits = listOf(355, 349, 391), splitMs = 155_000, splitHrNow = 144, splitHr = listOf(131, 139, 142))) }
+        // Egyetlen szakasznál nincs mit véletlenül átugrani.
+        rule.onNodeWithContentDescription("Tovább").assertDoesNotExist()
         // A mostani kilométer az eddigi átlagával: 450 m 2:35 alatt.
         rule.onNodeWithText("4. km").assertExists()
         rule.onNodeWithText("5:44").assertExists()
@@ -282,6 +284,15 @@ class CardsTest {
         shown("Legutóbb: 9, 9, 8 ism. × 15 kg")
         shown("Ma próbáld: 9 ismétlés")
         captureScreenRoboImage("build/outputs/roborazzi/erosites-javaslat.png")
+        val easy = runBlocking {
+            val id = dao.insert(Activity(source = "app", sport = "run", title = "Könnyű futás", startMs = day(1), durationS = 2520, distanceM = 6100.0, avgHr = 141, hrHist = "110:50,135:850,150:100"))
+            val p = plan(Workout("Könnyű futás", "run", target = "40 perc · Z2"), today.minusDays(1))
+            dao.update(plan(p).copy(status = hu.edzes.data.DONE, activityId = id))
+            id
+        }
+        show { FeedbackScreen(easy) {} }
+        shown("40 perc volt a terv, 42 lett.")
+        captureScreenRoboImage("build/outputs/roborazzi/terv-es-teny.png")
         show { FeedbackScreen(new) {} }
         shown("Új rekord")
         shown("15 kg × 9")

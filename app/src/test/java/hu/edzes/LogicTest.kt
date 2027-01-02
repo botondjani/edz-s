@@ -180,6 +180,24 @@ class LogicTest {
         assertEquals(0L, e.stepMs)
     }
 
+    @Test fun `terv es teny a vegen`() {
+        fun run(min: Int, km: Double?, hist: String? = null, sport: String = "run") =
+            Activity(source = "app", sport = sport, title = "", startMs = 0, durationS = min * 60, distanceM = km?.times(1000), hrHist = hist)
+        fun result(w: Workout, a: Activity) = hu.edzes.model.planResult(w, a, 200)?.let { it.title to it.text }
+        val easy = Workout("Könnyű futás", "run", target = "40 perc · Z2")
+        assertEquals("Megvan a terv" to "40 perc volt a terv, 42 lett. A pulzusod 85%-ban Z2-ben volt, 10%-ban fölötte.", result(easy, run(42, 6.0, "110:50,135:850,150:100")))
+        assertEquals("Rövidebb lett a tervnél" to "40 perc volt a terv, 25 lett.", result(easy, run(25, null)))
+        assertEquals("Megvan a terv" to "8 km volt a terv, 8,35 km lett. Átlagtempó 6:52, a cél 6:45–7:00 volt.",
+            result(Workout("Hosszabb futás", "run", target = "8 km · 6:45–7:00/km"), run(0, 8.35).copy(durationS = (8.35 * 412 + 1).toInt())))
+        assertEquals("Megvan a terv" to "1300 m volt a terv, 1500 m lett.", result(Workout("Úszás", "swim", target = "1300 m"), run(40, 1.5, sport = "swim")))
+        // Más sport lett belőle, vagy nincs mérhető cél: nincs mit összevetni.
+        assertNull(result(easy, run(40, null, sport = "football")))
+        assertNull(result(Workout("Futás", "run"), run(40, 6.0)))
+        // Résztávnál a pihenők miatt az egészre vett zóna félrevezetne.
+        val hard = Workout("Résztáv", "run", blocks = listOf(Block("interval", "Gyors", 2, durationS = 300, restS = 120, target = "Z4")))
+        assertEquals("Megvan a terv" to "12 perc volt a terv, 12 lett.", result(hard, run(12, 2.0, "135:600")))
+    }
+
     private fun activity(id: Long, startMin: Int, durMin: Int, stravaId: Long? = null) =
         Activity(id = id, source = "app", sport = "run", title = "", startMs = startMin * 60_000L, durationS = durMin * 60, stravaId = stravaId)
 

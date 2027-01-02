@@ -144,6 +144,11 @@ class AppSmokeTest {
         rule.onNodeWithText("1/6. kör").assertIsDisplayed()
         move(20)
         shot("futas-intervall")
+        // Zárolt képernyőn is élő számok az értesítésben.
+        val note = shadowOf(app.getSystemService(android.app.NotificationManager::class.java)).getNotification(PlayerService.NOTIFICATION_ID)
+        assertTrue("${note.extras.getCharSequence("android.title")}", Regex("0,\\d\\d km · 1:3\\d /km").matches(note.extras.getCharSequence("android.title")!!))
+        assertTrue("${note.extras.getCharSequence("android.text")}", note.extras.getCharSequence("android.text")!!.startsWith("Gyors · még 0,"))
+        assertEquals(android.app.Notification.VISIBILITY_PUBLIC, note.visibility)
         move(20)   // 400 m megvan
         rule.onNodeWithText("Pihenő").assertIsDisplayed()
         shot("futas-piheno")

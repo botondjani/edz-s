@@ -1,5 +1,9 @@
 package hu.edzes.player
 
+import hu.edzes.model.isRide
+import hu.edzes.ui.stepClock
+import hu.edzes.ui.fmtClock
+import hu.edzes.ui.fmtPace
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.PendingIntent
@@ -554,13 +558,19 @@ class PlayerService : Service() {
             zoneNow(), targetZone(target()), targetPace(target()), driftNow(), hrStatus, splits.times.toList(), splits.splitM, engine.totalMs - splits.lastMs, avgHr(splitEnds.lastOrNull() ?: startWallMs), splitHr.toList(),
             gear(), speedMs?.takeIf { roller }?.let { it * 3.6 }, tour, tourM(), autoPaused, secondsToStart(), reached(),
         )
-        if (shownStep != engine.index) {
+        // A zárolt képernyőn is élő adatok: 5 mp-enként, lépésváltáskor és szünetnél azonnal.
+        val now = SystemClock.elapsedRealtime()
+        if (shownStep != engine.index || shownPause != engine.paused || now - shownAtMs >= 5000) {
             shownStep = engine.index
+            shownPause = engine.paused
+            shownAtMs = now
             getSystemService(android.app.NotificationManager::class.java).notify(NOTIFICATION_ID, notification())
         }
     }
 
     private var shownStep = 0
+    private var shownPause = false
+    private var shownAtMs = 0L
 
     /** Pillanatnyi tempó mp/km-ben; null, ha nincs elég friss GPS adat (pl. állunk). */
     private fun pace(): Int? {
@@ -572,9 +582,15 @@ class PlayerService : Service() {
 
     private fun notification() = NotificationCompat.Builder(this, App.CHANNEL)
         .setSmallIcon(hu.edzes.R.drawable.ic_notification)
-        .setContentTitle(workout.title)
-        .setContentText(engine.current?.let { "${it.title} ${it.info}" } ?: if (reached() != null) "Terven túl, a felvétel megy tovább" else "Edzés folyamatban")
+        .setContentTitle(Player.state.value?.let(::liveNumbers) ?: workout.title)
+        .setContentText(Player.state.value?.let(::liveStatus) ?: "Edzés folyamatban")
         .setOngoing(true)
+        .setOnlyAlertOnce(true)
+        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)   // zárolva is olvasható legyen
+        // Az órát a rendszer pörgeti, így két frissítés között is pontos.
+        .setShowWhen(!engine.paused && waitMs <= 0)
+        .setUsesChronometer(!engine.paused && waitMs <= 0)
+        .setWhen(System.currentTimeMillis() - engine.totalMs)
         .setContentIntent(
             PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         )
@@ -675,6 +691,23 @@ class PlayerService : Service() {
         const val PAUSE = "hu.edzes.PAUSE"
         private val LAST_ROUND = Regex("(\\d+)/(\\d+)\\. kör(?!.*kör)")
     }
+}
+
+/** Az értesítés felső sora: táv, tempó, pulzus; ami nincs, kimarad. Null, ha egyik sincs. */
+fun liveNumbers(s: PlayerState): String? = listOfNotNull(
+    s.totalDistM.takeIf { it > 0 }?.let { "%.2f km".format(it / 1000).replace('.', ',') },
+    s.paceSPerKm?.takeIf { hasPace(s.workout.sport) }?.let { "${fmtPace(it, s.workout.sport)} ${if (isRide(s.workout.sport)) "km/h" else "/km"}" },
+    s.heartRate?.let { "♥ $it" + (s.zone?.takeIf { z -> z > 0 }?.let { z -> " (Z$z)" } ?: "") },
+).joinToString(" · ").ifEmpty { null }
+
+/** Az értesítés alsó sora: mi megy most, és mennyi van hátra belőle. */
+fun liveStatus(s: PlayerState): String = when {
+    s.startsInS != null -> "Mindjárt indul"
+    s.paused -> "Szünetel · ${fmtClock(s.totalMs / 1000)}"
+    s.reached != null -> "Terven túl ${stepClock(s)}"
+    s.step == null -> s.workout.title
+    s.step.manual -> "${s.step.title} ${s.step.info}".trim()
+    else -> "${s.step.title} · még ${stepClock(s)}"
 }
 
 /** "40 perc megvan"; több szakasznál az egész terv. reached null: az utolsó szakaszt átugrották. */

@@ -152,9 +152,11 @@ fun PlayerScreen(state: PlayerState) {
             if (state.workout.sport in BIG_NUMBER_SPORTS) BigPages(state, Modifier.weight(1f)) { rows -> PlayerBody(state, entered, rows) } else PlayerBody(state, entered)
 
             Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                RoundButton(R.drawable.ic_prev, "Vissza", 60.dp, enabled = state.index > 0) { Player.prev() }
+                // Egyetlen szakasznál nincs hová lépni: egy véletlen koppintás eldobná vagy újrakezdené az egészet.
+                val steps = !cardio || state.stepCount > 1
+                if (steps) RoundButton(R.drawable.ic_prev, "Vissza", 60.dp, enabled = state.index > 0) { Player.prev() }
                 RoundButton(if (state.paused) R.drawable.ic_play else R.drawable.ic_pause, if (state.paused) "Folytatás" else "Szünet", 88.dp, color) { Player.togglePause() }
-                RoundButton(R.drawable.ic_next, "Tovább", 60.dp, enabled = step != null) { Player.next() }
+                if (steps) RoundButton(R.drawable.ic_next, "Tovább", 60.dp, enabled = step != null) { Player.next() }
             }
             Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!cardio) TextButton(onClick = { adding = true }) { Text("Új gyakorlat") }
