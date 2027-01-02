@@ -47,6 +47,8 @@ import hu.edzes.model.Splits
 import hu.edzes.model.Coach
 import hu.edzes.model.Drift
 import hu.edzes.model.drift
+import hu.edzes.model.excused
+import hu.edzes.model.slopePercent
 import hu.edzes.model.targetPace
 import hu.edzes.model.hrHistogram
 import hu.edzes.model.hasPace
@@ -185,6 +187,7 @@ class PlayerService : Service() {
     private val splitEnds = mutableListOf<Long>()
     private val splitHr = mutableListOf<Int?>()
     private var finishing = false
+    private val heights = ArrayDeque<Pair<Double, Double>>()   // (össztáv m, magasság m) az utolsó 100 méteren
     private val recent = ArrayDeque<Pair<Long, Double>>()   // (edzésidő ms, össztáv m) a tempóhoz
     private lateinit var splits: Splits
     private var hrStatus: String? = null
@@ -288,8 +291,9 @@ class PlayerService : Service() {
     private fun driftNow(): Drift? {
         val t = target()
         return drift(zoneNow(), targetZone(t), pace(), targetPace(t).takeIf { workout.sport != "bike" })
+            ?.takeUnless { it.excused(slopePercent(heights), zoneNow(), steady = workout.blocks.isEmpty()) }
             // A terven túl lazítani szabad, ott nem hajtunk.
-            .takeUnless { engine.current == null && reached() != null && (it == Drift.HR_LOW || it == Drift.TOO_SLOW) }
+            ?.takeUnless { engine.current == null && reached() != null && (it == Drift.HR_LOW || it == Drift.TOO_SLOW) }
     }
 
     /** Az indulás előtti másodpercek: az óra még nem megy, de a GPS és a pulzusmérő már kapcsolódik. */
@@ -397,6 +401,8 @@ class PlayerService : Service() {
         if (prev == null) return@LocationListener
         totalDistM += d
         recent += engine.totalMs to totalDistM
+        if (fix.hasAltitude()) heights += totalDistM to fix.altitude
+        while (heights.isNotEmpty() && totalDistM - heights.first().first > 100) heights.removeFirst()
         while (recent.size > 2 && engine.totalMs - recent.first().first > 30_000) recent.removeFirst()
         splits.update(totalDistM, engine.totalMs)?.let {
             splitHr += avgHr(splitEnds.lastOrNull() ?: startWallMs)
@@ -418,7 +424,7 @@ class PlayerService : Service() {
         val avg = if (workout.sport == "bike") "átlag ${"%.1f".format(totalDistM / 1000 / (engine.totalMs / 3_600_000.0)).replace('.', ',')} kilométer per óra"
         else "átlagtempó ${fmtSecs((engine.totalMs / totalDistM).toInt())}"
         val last = if (workout.sport == "bike") "utolsó ${splits.splitM / 1000} kilométer" else "ez a kilométer"
-        val hr = heartRate?.let { ", pulzus $it" } ?: ""
+        val hr = splitHr.lastOrNull()?.let { ", átlagpulzus $it" } ?: ""   // ugyanaz, mint a képernyőn
         say("$km kilométer. $last ${fmtSecs(seconds)}, $avg$hr", flush = false)
     }
 

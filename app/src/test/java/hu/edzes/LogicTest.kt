@@ -16,6 +16,8 @@ import hu.edzes.data.Planned
 import hu.edzes.model.Coach
 import hu.edzes.model.Drift
 import hu.edzes.model.drift
+import hu.edzes.model.excused
+import hu.edzes.model.slopePercent
 import hu.edzes.model.targetPace
 import hu.edzes.model.weekSummary
 import hu.edzes.data.Feedback
@@ -413,6 +415,26 @@ class LogicTest {
         assertNull(c.check(50_000, 50_000, Drift.TOO_FAST))
         assertNull(c.check(69_000, 69_000, Drift.TOO_FAST))
         assertEquals("Túl gyors, lassíts egy kicsit", c.check(70_000, 70_000, Drift.TOO_FAST))
+    }
+
+    @Test fun `emelkedon es Z2-ben nem surget`() {
+        // 8 méterenként egy pont, a GPS-magasság ±1 métert ugrál.
+        fun hill(percent: Double, m: Int = 100) = slopePercent((0..m step 8).map { it.toDouble() to 120 + it * percent / 100 + (if (it % 16 == 0) 1 else -1) })
+        assertEquals(5.0, hill(5.0)!!, 0.7)
+        assertEquals(-5.0, hill(-5.0)!!, 0.7)
+        assertEquals(0.0, hill(0.0)!!, 0.7)
+        assertNull(hill(5.0, 40))
+        // Tempócél az egész futásra, 7:30-as tempó.
+        val slow = drift(2, null, 450, 405..420)!!
+        assertTrue(slow.excused(5.0, null, steady = true))          // emelkedő, pulzusmérő nélkül is
+        assertTrue(slow.excused(0.0, 2, steady = true))             // síkon, de Z2-ben
+        assertFalse(slow.excused(0.0, 1, steady = true))
+        assertFalse(slow.excused(null, null, steady = true))
+        assertFalse(slow.excused(0.0, 3, steady = false))           // résztávnál a tempó a feladat…
+        assertTrue(slow.excused(5.0, 3, steady = false))            // …de emelkedőn ott sem sürget
+        assertTrue(Drift.TOO_FAST.excused(-4.0, 2, steady = true))
+        assertFalse(Drift.TOO_FAST.excused(4.0, 2, steady = true))
+        assertFalse(Drift.HR_HIGH.excused(5.0, 3, steady = true))   // a magas pulzusra emelkedőn is szól
     }
 
     @Test fun `atlagpulzus a hisztogrambol`() {

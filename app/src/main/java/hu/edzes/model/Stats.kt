@@ -144,6 +144,27 @@ fun drift(zone: Int?, targetZone: Int?, pace: Int?, targetPace: IntRange?): Drif
     else -> null
 }
 
+/** Ennyi százalék emelkedőtől vagy lejtőtől nem a síkra szóló tempót kérjük számon. */
+const val HILL_PERCENT = 2.0
+
+/**
+ * Amikor a tempótól való eltérés rendben van: emelkedőn lassabb, lejtőn gyorsabb vagy. Ha az egész edzés egyetlen tempócél (steady),
+ * a pulzus is dönt: Z2-től már dolgozol, ott nem sürgetünk. Résztávnál a tempó a feladat, ott csak a terep számít.
+ */
+fun Drift.excused(slope: Double?, zone: Int?, steady: Boolean): Boolean = when (this) {
+    Drift.TOO_SLOW -> (slope ?: 0.0) >= HILL_PERCENT || steady && (zone ?: 0) >= 2
+    Drift.TOO_FAST -> (slope ?: 0.0) <= -HILL_PERCENT
+    else -> false
+}
+
+/** Meredekség százalékban (táv m, magasság m) pontokból; egyenest illeszt, mert a GPS-magasság pontonként ugrál. Null, ha 50 m-nél rövidebb. */
+fun slopePercent(points: List<Pair<Double, Double>>): Double? {
+    if (points.size < 5 || points.last().first - points.first().first < 50) return null
+    val d = points.map { it.first }.average()
+    val h = points.map { it.second }.average()
+    return 100 * points.sumOf { (it.first - d) * (it.second - h) } / points.sumOf { (it.first - d) * (it.first - d) }
+}
+
 /** Csak tartós eltérésnél szól. A lépés első 45 mp-ében türelmes (a pulzus és a GPS-tempó késve követ). */
 class Coach {
     private var since: Pair<Drift, Long>? = null

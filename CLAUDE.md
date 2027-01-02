@@ -41,6 +41,7 @@ Személyes Android edzőapp (Kotlin, Compose, Room, Health Connect, `hu.edzes`).
 - Minden widget egy sor magas (4×1, a visszaszámláló 2×1).
 - Személyes adat csak a telefonra betöltött fájlból vagy a táblázatból jön (`Profiles`).
 - A terv csak jóváhagyás után változik. Könnyebb napot csak két mai jelnél javasol az app.
+- Könnyű futáson a pulzus előrébb való, mint a tempó: emelkedőn és Z2-től nem sürget az app, lejtőn nem fékez. Résztávnál a tempó számít, kivéve emelkedőn.
 - Hangbemondás csak váltásnál és eltérésnél, közben a zene halkul.
 - Diagram mindig beosztással. Az edzés fő adatai mindig felül, rögzítve látszanak.
 - A Strava-feltöltés legyen szép és dupla nélküli. Az óra által magától érzékelt edzés felmegy, a séta nem.
