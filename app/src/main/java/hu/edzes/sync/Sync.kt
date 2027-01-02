@@ -253,7 +253,9 @@ object Sync {
                 a.estimated -> "Mechanikus görgő, a táv becsült."
                 else -> null
             }
-            val description = if (isCardio(a.sport)) listOfNotNull(estimate, describe(logs).ifEmpty { null }).joinToString("\n") else strengthDescription(logs)
+            // A kilométerek nem kerülnek a leírásba: a Strava a saját táblázatában úgyis mutatja őket.
+            val description = if (isCardio(a.sport)) listOfNotNull(estimate, describe(logs.filter { it.exercise != PlayerService.SPLIT }).ifEmpty { null }).joinToString("\n")
+            else strengthDescription(logs)
             val strava = Strava(ctx)
             val id = when {
                 // Súlyzós / HIIT sorozatokkal: a Strava saját erőedzés-nézetébe (sorozatok, izomtérkép).

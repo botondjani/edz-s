@@ -82,6 +82,7 @@ import androidx.work.WorkManager
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import java.util.Locale
 
 data class PlayerState(
@@ -414,7 +415,7 @@ class PlayerService : Service() {
 
     /** Átlagpulzus két (óra szerinti) időpont között; hátulról keres, mert többnyire a legfrissebb rész kell. */
     private fun avgHr(from: Long, to: Long = Long.MAX_VALUE): Int? =
-        hrSamples.takeLastWhile { it.first >= from }.filter { it.first < to }.takeIf { it.isNotEmpty() }?.map { it.second }?.average()?.toInt()
+        hrSamples.takeLastWhile { it.first >= from }.filter { it.first < to }.takeIf { it.isNotEmpty() }?.map { it.second }?.average()?.roundToInt()
 
     private fun zoneNow() = heartRate?.let { zoneOf(it, maxHr) }
 
@@ -738,7 +739,7 @@ suspend fun store(ctx: Context, s: Session, points: List<TrackPoint>, hr: List<P
     val id = dao.insert(
         Activity(
             source = "app", sport = s.workout.sport, title = s.workout.title, startMs = s.startMs, durationS = (s.totalMs / 1000).toInt(),
-            distanceM = s.totalDistM.takeIf { it > 0 }, avgHr = hr.takeIf { it.isNotEmpty() }?.map { it.second }?.average()?.toInt(), hrHist = hrHistogram(hr),
+            distanceM = s.totalDistM.takeIf { it > 0 }, avgHr = hr.takeIf { it.isNotEmpty() }?.map { it.second }?.average()?.roundToInt(), hrHist = hrHistogram(hr),
             estimated = s.estimated && s.totalDistM > 0, tour = tour?.name, elevM = tour?.run { gain(doneM, doneM + s.totalDistM) },
         )
     )
