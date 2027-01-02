@@ -9,10 +9,14 @@ import java.time.temporal.ChronoUnit
 /** Egy hétre szóló cél a három sportban; 0 = nincs cél. */
 @Serializable data class Goal(val swimKm: Double = 0.0, val bikeMin: Double = 0.0, val runKm: Double = 0.0)
 
-/** A verseny, amire készülsz. legsKm: úszás, bringa, futás. months: "2027-01" -> heti cél abban a hónapban; ha nincs, a goal érvényes. */
+/** Egy naptári hét a táblázat heti tervéből. type: "Könnyű", "Építő"…; count: hány edzés. */
+@Serializable data class RaceWeek(val goal: Goal = Goal(), val count: Int = 0, val type: String = "", val note: String = "")
+
+/** A verseny, amire készülsz. legsKm: úszás, bringa, futás. months: "2027-01" -> heti cél abban a hónapban; ha nincs, a goal érvényes. weeks: hétfő -> annak a hétnek a terve. */
 @Serializable
-data class Race(val name: String, val date: String, val legsKm: List<Double>, val goal: Goal = Goal(), val test: String? = null, val months: Map<String, Goal> = emptyMap()) {
+data class Race(val name: String, val date: String, val legsKm: List<Double>, val goal: Goal = Goal(), val test: String? = null, val months: Map<String, Goal> = emptyMap(), val weeks: Map<String, RaceWeek> = emptyMap()) {
     val day: LocalDate get() = LocalDate.parse(date)
+    fun weekOf(today: LocalDate) = weeks[today.monday().toString()]
     fun goalIn(month: YearMonth) = months[month.toString()] ?: goal
 }
 
@@ -47,6 +51,16 @@ private fun lanes(activities: List<Activity>, goal: Goal, weeks: Double): List<L
 fun monthLanes(race: Race, activities: List<Activity>, today: LocalDate): List<Lane> {
     val month = YearMonth.from(today)
     return lanes(activities.filter { !it.hidden && YearMonth.from(dayOfMs(it.startMs)) == month }, race.goalIn(month), month.lengthOfMonth() / 7.0)
+}
+
+/** A folyó hét a táblázat heti céljához; null, ha erre a hétre nincs terv. */
+fun thisWeekLanes(race: Race, activities: List<Activity>, today: LocalDate): List<Lane>? = race.weekOf(today)
+    ?.let { w -> lanes(activities.filter { !it.hidden && dayOfMs(it.startMs) in today.monday()..today }, w.goal, 1.0) }
+
+/** Mi hiányzik még a hétből, egy mondatban. */
+fun weekHint(lanes: List<Lane>): String {
+    val missing = lanes.filter { it.goal > 0 && it.share < 0.95 }
+    return if (missing.isEmpty()) "Megvan a heti cél." else "Még hátravan: ${missing.joinToString(", ") { "${it.name.lowercase()} ${it.left}" }}."
 }
 
 /** Az utolsó négy hét heti átlaga a mostani heti célhoz. */

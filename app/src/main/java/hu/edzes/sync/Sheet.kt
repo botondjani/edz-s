@@ -9,25 +9,23 @@ import androidx.core.content.edit
 import hu.edzes.dao
 import hu.edzes.data.Activity
 import hu.edzes.data.Feedback
-import hu.edzes.data.PLANNED
-import hu.edzes.data.Planned
 import hu.edzes.maxHr
 import hu.edzes.model.Health
 import hu.edzes.model.SleepStage
 import hu.edzes.model.Vital
-import hu.edzes.model.WorkoutParser
 import hu.edzes.model.dayOfMs
 import hu.edzes.model.sportName
 import hu.edzes.model.zoneSeconds
 import hu.edzes.prefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
@@ -44,14 +42,14 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 /**
- * Kapcsolat az Életem táblázattal egy Apps Script webappon át: onnan jön a jóváhagyott edzésterv,
- * oda megy vissza, mi lett belőle. A cím és a kulcs nincs a nyilvános kódban: a saját APK
+ * Kapcsolat az Életem táblázattal egy Apps Script webappon át: onnan jön a jóváhagyott edzésterv és a javaslatok,
+ * oda megy vissza, amit a telefonon változtattál, és hogy mi lett az edzésből. A cím és a kulcs nincs a nyilvános kódban: a saját APK
  * assets/tabla.json fájljából vagy a Beállításokból jön.
  */
 object Sheet {
     @Serializable data class Config(val url: String, val kulcs: String, val nev: String = "")
 
-    private const val DAYS = 14L
+    const val DAYS = 14L
     private val json = Json { ignoreUnknownKeys = true }
 
     fun config(ctx: Context): Config? {
@@ -64,40 +62,58 @@ object Sheet {
         return if (url.isEmpty()) null else Config(url, ctx.prefs.getString("sheet_key", "")!!, ctx.prefs.getString("sheet_name", "")!!)
     }
 
-    suspend fun sync(ctx: Context): String? {
+    private val mutex = Mutex()
+
+    /** quick: csak a terv és az eredmények, alvás nélkül; ez fut le a terv minden változása után. */
+    suspend fun sync(ctx: Context, quick: Boolean = false): String? = mutex.withLock {
         val config = config(ctx) ?: return null
         val dao = ctx.dao
         val today = LocalDate.now()
+        val fromDay = today.minusDays(DAYS).toEpochDay()
         val since = System.currentTimeMillis() - DAYS * 86_400_000L
         val feedback = dao.allFeedback().associateBy { it.activityId }
         val planned = dao.allPlanned()
+        val state = PlanSync.load(ctx)
         val results = dao.activitiesSince(since).filter { !it.hidden }
             .map { a -> result(a, feedback[a.id], planned.firstOrNull { it.activityId == a.id }?.extId, ctx.maxHr) }
-        val health = sleep(ctx)
+        val health = if (quick) null else sleep(ctx)
         // Mindig az utolsó két hetet küldjük; a script azonosító alapján frissít, így ismételt küldésből sem lesz dupla sor.
         val body = buildJsonObject {
             put("kulcs", config.kulcs)
             put("app", "edzes")
             put("tol", today.minusDays(DAYS).toString())
             put("eredmenyek", JsonArray(results))
+            put("valtozas", JsonArray(PlanSync.changes(planned, state, fromDay)))
+            put("dontes", JsonArray(state.decided.map { (id, yes) -> buildJsonObject { put("azonosito", id); put("igen", yes) } }))
             if (health != null) put("alvas", JsonArray(nights(health, today.minusDays(DAYS))))
         }
         val answer = post(config.url, body.toString())
-        val (rows, planErrors) = parsePlan(answer)
+        val rows = rows(answer, "terv")
+        val offers = rows(answer, "javaslat")
+        val root = json.parseToJsonElement(answer).jsonObject
+        val confirmed = "valtozas" in root   // a régi script csak a tervet adja
         val race = runCatching { parseRace(answer) }
-        race.onSuccess { new -> if (new != null) Races.save(ctx, new, sheet = true) else Races.load(ctx)?.takeIf { it.sheet }?.let { Races.save(ctx, it.race) } }
-        val errors = planErrors + listOfNotNull("verseny".takeIf { race.isFailure })
+        race.onSuccess { new -> if (new != null) { if (Races.load(ctx)?.takeIf { it.sheet }?.race != new) Races.save(ctx, new, sheet = true) } else Races.load(ctx)?.takeIf { it.sheet }?.let { Races.save(ctx, it.race) } }
         // A válaszra várva a telefonon is változhatott a terv: a mostani állapothoz mérünk, nem a kéréskorihoz.
         val current = dao.allPlanned()
-        val (upserts, deletes) = planChanges(current, rows, today.minusDays(DAYS).toEpochDay(), ctx.prefs.getStringSet("sheet_seen", emptySet())!!)
-        upserts.filter { it.id == 0L }.takeIf { it.isNotEmpty() }?.let { dao.insertPlanned(it) }
-        upserts.filter { it.id != 0L }.forEach { dao.update(it) }
-        // Hibás sornál nem törlünk: lehet, hogy épp egy meglévő edzés sora romlott el.
-        if (planErrors.isEmpty()) deletes.forEach { dao.deletePlanned(it.id) }
-        ctx.prefs.edit { putStringSet("sheet_seen", rows.map(::key).toSet()) }
+        val merge = PlanSync.merge(current, planned, rows, state, fromDay, confirmed)
+        if (merge.insert.isNotEmpty()) dao.insertPlanned(merge.insert)
+        merge.update.forEach { dao.update(it) }
+        merge.delete.forEach { dao.deletePlanned(it.id) }
+        PlanSync.change(ctx) { s ->
+            // Amiről a válaszra várva döntöttél, az megmarad a következő küldésig.
+            val decided = if (confirmed) s.decided - state.decided.keys else s.decided
+            merge.state.copy(
+                known = merge.state.known + (s.known - state.known.keys), decided = decided,
+                offers = offers.filter { it.azonosito !in decided && runCatching { it.planned() }.isSuccess },
+                busy = root["foglalt"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: s.busy,
+            )
+        }
         // Ha az edzés már megvolt, mielőtt a terv megérkezett volna, most párosítjuk.
-        if (upserts.isNotEmpty()) dao.activitiesSince(since).filter { a -> !a.hidden && current.none { it.activityId == a.id } }.forEach { matchPlan(dao, it) }
-        return "Életem: ${rows.size} tervezett edzés" + if (errors.isEmpty()) "" else ". FIGYELEM, hibás sor: ${errors.joinToString("; ")}"
+        if (merge.insert.isNotEmpty() || merge.update.isNotEmpty()) dao.activitiesSince(since).filter { a -> !a.hidden && current.none { it.activityId == a.id } }.forEach { matchPlan(dao, it) }
+        val errors = (rows + offers).mapNotNull { r -> runCatching { r.planned() }.exceptionOrNull()?.message } + listOfNotNull("verseny".takeIf { race.isFailure })
+        "Életem: ${rows.size} tervezett edzés" + (if (errors.isEmpty()) "" else ". FIGYELEM, hibás sor: ${errors.joinToString("; ")}") +
+            (root["figyelem"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { ". FIGYELEM, $it" } ?: "")
     }
 
     /** Alvás a Health Connectből; ha nem olvasható, a többi attól még elmegy. */
@@ -144,44 +160,11 @@ object Sheet {
     fun parseRace(answer: String): Race? = Json.parseToJsonElement(answer).jsonObject["verseny"]?.takeIf { it is JsonObject }
         ?.let { json.decodeFromJsonElement<Race>(it) }?.also { r -> r.day; r.test?.let(LocalDate::parse); require(r.legsKm.size == 3) }
 
-    /** A táblázat jóváhagyott sorai, és a hibás sorok oka. A hibás sort kihagyjuk, hogy a többi attól még megérkezzen. */
-    fun parsePlan(answer: String): Pair<List<Planned>, List<String>> {
-        val root = Json.parseToJsonElement(answer).jsonObject
+    /** A válasz egy listája; ha a script hibát jelzett, kivétel. */
+    fun rows(answer: String, key: String): List<PlanRow> {
+        val root = json.parseToJsonElement(answer).jsonObject
         root["hiba"]?.jsonPrimitive?.contentOrNull?.let { throw IllegalStateException(it) }
-        val errors = mutableListOf<String>()
-        val rows = root["terv"]!!.jsonArray.mapNotNull { e ->
-            val o = e.jsonObject
-            fun s(key: String) = o[key]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-            val date = runCatching { LocalDate.parse(s("datum")) }.getOrNull() 
-            if (date == null) { errors += "${s("cim")}: rossz dátum"; return@mapNotNull null }
-            val workout = buildJsonObject {
-                put("title", s("cim")); put("sport", s("sport").let { if (it.equals(sportName("indoor"), ignoreCase = true)) "indoor" else it })   // a script ezt a nevet még nem fordítja
-                if (s("cel").isNotEmpty()) put("target", s("cel"))
-                if (s("megjegyzes").isNotEmpty()) put("notes", s("megjegyzes"))
-                s("szakaszok").takeIf { it.isNotEmpty() }?.let { b -> put("blocks", runCatching { Json.parseToJsonElement(b) }.getOrDefault(JsonPrimitive("hibás"))) }
-            }
-            val parsed = WorkoutParser.parse(workout)
-            val w = parsed.workout
-            if (w == null) { errors += "${s("cim")}: ${parsed.errors.first()}"; return@mapNotNull null }
-            Planned(programId = null, date = date.toEpochDay(), title = w.title, sport = w.sport, workoutJson = Json.encodeToString(w), extId = s("azonosito"))
-        }
-        return rows to errors
-    }
-
-    private fun key(p: Planned) = "${p.extId}|${p.date}|${p.workoutJson}"
-
-    /**
-     * (beszúrandó vagy frissítendő, törlendő): csak a táblázatból jött, még el nem végzett edzésekhez nyúlunk.
-     * seen: a legutóbb látott sorok. Ami azóta nem változott a táblázatban, azt békén hagyjuk, így a telefonon áthelyezett vagy törölt edzés úgy marad.
-     */
-    fun planChanges(local: List<Planned>, rows: List<Planned>, fromDay: Long, seen: Set<String> = emptySet()): Pair<List<Planned>, List<Planned>> {
-        val byExt = local.filter { it.extId != null }.associateBy { it.extId }
-        val upserts = rows.filter { key(it) !in seen }.mapNotNull { r ->
-            val l = byExt[r.extId] ?: return@mapNotNull r
-            r.copy(id = l.id).takeIf { l.status == PLANNED && it != l }
-        }
-        val ids = rows.map { it.extId }.toSet()
-        return upserts to byExt.values.filter { it.status == PLANNED && it.date >= fromDay && it.extId !in ids }
+        return root[key]?.let { json.decodeFromJsonElement<List<PlanRow>>(it) }.orEmpty()
     }
 
     private suspend fun post(url: String, body: String): String = withContext(Dispatchers.IO) {

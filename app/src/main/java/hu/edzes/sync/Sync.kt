@@ -4,7 +4,13 @@ import android.content.Context
 import androidx.core.content.edit
 import androidx.health.connect.client.records.ExerciseRoute
 import androidx.health.connect.client.records.ExerciseRouteResult
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import hu.edzes.dao
 import hu.edzes.data.Activity
@@ -32,6 +38,7 @@ import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
+import java.util.concurrent.TimeUnit
 
 /** Ugyanaz az edzés-e: a közös idő legalább a rövidebbik fele (az egymás után érő edzések nem számítanak annak). */
 fun overlaps(aStartMs: Long, aDurS: Int, bStartMs: Long, bDurS: Int): Boolean {
@@ -115,6 +122,16 @@ object Sync {
             running.value = false
             mutex.unlock()
         }
+    }
+
+    /** A terv változása után pár másodperccel csak a táblázat; kapcsolat nélkül megvárja, amíg lesz. */
+    fun tableSoon(ctx: Context) {
+        if (Sheet.config(ctx) == null) return
+        WorkManager.getInstance(ctx).enqueueUniqueWork(
+            "table", ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<TableWorker>().setInitialDelay(2, TimeUnit.SECONDS).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build(),
+        )
     }
 
     private suspend fun step(name: String, block: suspend () -> String?): String? = try {
@@ -301,5 +318,19 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
     override suspend fun doWork(): Result {
         Sync.run(applicationContext)
         return Result.success()
+    }
+}
+
+/** Csak az Életem táblázat; hálózati hibánál később újra próbálja, más hibát a teljes szinkron ír ki. */
+class TableWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result = try {
+        Sheet.sync(applicationContext, quick = true)
+        Result.success()
+    } catch (e: IOException) {
+        Result.retry()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure()
     }
 }

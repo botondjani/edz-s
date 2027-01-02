@@ -144,6 +144,8 @@ fun TodayScreen(onTraining: () -> Unit, onHealth: () -> Unit) {
         val todays = planned.filter { it.date == today.toEpochDay() }
         health.health?.let { easyDayHint(it, today) }?.let { EasyDayCard(it, todays.firstOrNull { p -> p.status == PLANNED }) }
         UndoCard(planned)
+        OfferCard(planned)
+        MissedCard(planned, activities)
         SwapCard(planned, activities, today)
         val waiting = activities.filter { it.needsRoute }
         if (waiting.isNotEmpty())

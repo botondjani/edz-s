@@ -15,15 +15,20 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import hu.edzes.data.EdzesDao
 import hu.edzes.data.EdzesDb
+import hu.edzes.sync.PlanSync
+import hu.edzes.sync.Sheet
+import hu.edzes.sync.Sync
 import hu.edzes.sync.SyncWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import hu.edzes.ui.Look
 import hu.edzes.widget.Widgets
+import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 
 class App : Application(), Configuration.Provider {
@@ -44,6 +49,12 @@ class App : Application(), Configuration.Provider {
         )
         // Ha bármi változik a tervben vagy az edzésekben, a widgetek is frissülnek.
         scope.launch { combine(db.dao().planned(), db.dao().activities(), Races.changed) { _, _, _ -> }.conflate().collect { Widgets.update(this@App) } }
+        // Ha a telefonon változott a terv, a táblázat is pár másodpercen belül megtudja.
+        scope.launch {
+            db.dao().planned().drop(1).collect { plans ->
+                if (PlanSync.waiting(plans, PlanSync.load(this@App), LocalDate.now().minusDays(Sheet.DAYS).toEpochDay())) Sync.tableSoon(this@App)
+            }
+        }
     }
 
     companion object { const val CHANNEL = "player" }

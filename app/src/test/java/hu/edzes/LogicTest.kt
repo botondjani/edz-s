@@ -254,32 +254,6 @@ class LogicTest {
         assertEquals("https://api-v3.strava.com/", Strava.api(LocalDate.of(2027, 6, 1)))
     }
 
-    @Test fun `Eletem tabla - terv beolvasasa es valtozasok`() {
-        val (rows, errors) = Sheet.parsePlan(
-            """{"terv":[
-              {"azonosito":"a1","datum":"2027-01-03","sport":"run","cim":"Hosszú futás","cel":"8 km · 6:45–7:00/km","megjegyzes":"könnyű","szakaszok":""},
-              {"azonosito":"a2","datum":"2027-01-05","sport":"run","cim":"Résztáv","cel":"","megjegyzes":"","szakaszok":"[{\"type\":\"segment\",\"name\":\"Gyors\",\"distance_m\":1000,\"target\":\"Z4\"}]"},
-              {"azonosito":"a3","datum":"rossz","sport":"run","cim":"X"},
-              {"azonosito":"a4","datum":"2027-01-06","sport":"golf","cim":"X"}]}"""
-        )
-        assertEquals(listOf("a1", "a2"), rows.map { it.extId })
-        assertEquals(2, errors.size)   // a hibás sor nem tűnik el szó nélkül
-        assertTrue(errors.toString(), "X: rossz dátum" == errors[0] && "golf" in errors[1])
-        assertEquals(405..420, targetPace(kotlinx.serialization.json.Json.decodeFromString<Workout>(rows[0].workoutJson).target))
-        assertEquals("hibás kulcs", runCatching { Sheet.parsePlan("""{"hiba":"hibás kulcs"}""") }.exceptionOrNull()?.message)
-
-        val day = LocalDate.of(2027, 1, 1).toEpochDay()
-        val own = Planned(id = 1, programId = null, date = day, title = "Saját", sport = "run", workoutJson = "{}")
-        val old = rows[0].copy(id = 2, title = "Régi cím")
-        val done = rows[1].copy(id = 3, title = "Megvolt", status = "DONE")
-        val gone = rows[0].copy(id = 4, extId = "a9")
-        val (up, del) = Sheet.planChanges(listOf(own, old, done, gone), rows, day)
-        assertEquals(listOf(2L to "Hosszú futás"), up.map { it.id to it.title })   // a kész edzéshez nem nyúlunk
-        assertEquals(listOf(4L), del.map { it.id })                                 // a sajáthoz sem
-        val seen = rows.map { "${it.extId}|${it.date}|${it.workoutJson}" }.toSet()
-        assertTrue(Sheet.planChanges(listOf(rows[0].copy(id = 2, date = day + 9)), rows, day, seen).first.isEmpty())   // telefonon áthelyezve: marad
-    }
-
     @Test fun `Eletem tabla - eredmeny`() {
         val a = Activity(id = 1, source = "app", sport = "run", title = "Futás", startMs = 5, durationS = 3270, distanceM = 8046.0, avgHr = 141, hrHist = "140:1800,170:600")
         val o = Sheet.result(a, Feedback(1, 2, "jó volt"), "a1", 200).toString()
@@ -333,7 +307,7 @@ class LogicTest {
         assertEquals(hu.edzes.model.sportGroup("bike"), hu.edzes.model.sportGroup("indoor"))
         assertEquals("30,0", hu.edzes.ui.fmtPace(120, "indoor"))
         assertEquals("2:15", hu.edzes.ui.fmtPace(1350, "swim"))   // 1000 m 22:30 alatt = 2:15 / 100 m
-        val (rows, errors) = Sheet.parsePlan("""{"terv":[{"azonosito":"1","datum":"2027-01-05","sport":"indoor","cim":"Tekerés","cel":"40 perc · Z2"}]}""")
+        val rows = Sheet.rows("""{"terv":[{"azonosito":"1","datum":"2027-01-05","sport":"indoor","cim":"Tekerés","cel":"40 perc · Z2"}]}""", "terv").map { it.planned() }
         assertEquals(listOf("indoor") to emptyList<String>(), rows.map { it.sport } to errors)
     }
 

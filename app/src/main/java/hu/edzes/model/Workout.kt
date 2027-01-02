@@ -5,6 +5,8 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /** Normalizált blokk. type: sets | timed | interval | segment | repeat */
 @Serializable
@@ -283,3 +285,20 @@ fun intervalWorkout(
     val title = name.trim().ifEmpty { "$rounds × $work ${if (byDistance) "m" else "mp"} / $restS mp" }
     return Workout(title, sport, blocks = listOfNotNull(easy("Bemelegítés", warmupMin), interval, easy("Levezetés", cooldownMin)))
 }
+
+/** A blokkok abban az alakban, ahogy a táblázat „Szakaszok” oszlopa várja; a WorkoutParser visszaolvassa. */
+fun List<Block>.toPlanJson(): JsonArray = JsonArray(map { b ->
+    buildJsonObject {
+        put("type", b.type)
+        when (b.type) {
+            "sets" -> { put("exercise", b.name); put("sets", b.sets); b.reps?.let { r -> r.toIntOrNull()?.let { put("reps", it) } ?: put("reps", r) }; b.weightKg?.let { put("weight_kg", it) } }
+            "timed" -> { put("exercise", b.name); put("duration_s", b.durationS); put("sets", b.sets) }
+            "interval" -> { put("name", b.name); b.durationS?.let { put("work_s", it) }; b.distanceM?.let { put("work_m", it) }; put("rounds", b.sets); put("rest_s", b.restS) }
+            "segment" -> { put("name", b.name); b.durationS?.let { put("duration_s", it) }; b.distanceM?.let { put("distance_m", it) } }
+            "repeat" -> { put("times", b.sets); put("blocks", b.blocks.toPlanJson()) }
+        }
+        if (b.restS > 0 && b.type != "interval") put("rest_s", b.restS)
+        b.target?.let { put("target", it) }
+        b.strava?.let { put("strava_exercise", it) }
+    }
+})

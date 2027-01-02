@@ -144,7 +144,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        // Előtérbe kerüléskor szinkron, de legfeljebb 10 percenként.
+        // Előtérbe kerüléskor a táblázat mindig friss legyen; a teljes szinkron legfeljebb 10 percenként fut.
+        Sync.tableSoon(applicationContext)
         if (System.currentTimeMillis() - lastAutoSync > 600_000) {
             lastAutoSync = System.currentTimeMillis()
             lifecycleScope.launch { Sync.run(applicationContext) }

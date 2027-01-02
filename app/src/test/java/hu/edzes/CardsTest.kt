@@ -19,6 +19,8 @@ import androidx.compose.ui.unit.Density
 import hu.edzes.data.Races
 import hu.edzes.model.Goal
 import hu.edzes.model.Race
+import hu.edzes.model.RaceWeek
+import hu.edzes.model.monday
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
@@ -41,6 +43,9 @@ import hu.edzes.model.Step
 import hu.edzes.model.Vital
 import hu.edzes.model.Workout
 import hu.edzes.player.PlayerState
+import hu.edzes.sync.PlanRow
+import hu.edzes.sync.PlanSync
+import hu.edzes.sync.PlanSync.State
 import hu.edzes.ui.EdzesTheme
 import hu.edzes.ui.HealthData
 import hu.edzes.ui.PipContent
@@ -126,6 +131,34 @@ class CardsTest {
         rule.onNodeWithText("Igen, kiváltja").performScrollTo().performClick()
         await { plan(id).status == DONE }
         assertEquals(game, plan(id).activityId)
+    }
+
+    /** A táblázat javaslatai: jóváhagyva rögtön a tervben vannak, elutasítva eltűnnek; a saját módosítás csak koppintásra cserélődik. */
+    @Test fun `javaslatok es elmaradt edzes`() {
+        fun offer(id: String, days: Long, sport: String, title: String, goal: String) = PlanRow(id, today.plusDays(days).toString(), sport, title, goal)
+        val ride = Planned(0, null, today.plusDays(1).toEpochDay(), "Könnyű tekerés", "bike", Json.encodeToString(Workout("Könnyű tekerés", "bike", target = "40 perc · Z2")), extId = "b")
+        runBlocking { dao.insertPlanned(listOf(ride)) }
+        val missed = plan(Workout("Laza futás", "run", target = "5 km"), today.minusDays(1))
+        PlanSync.change(rule.activity) { State(offers = listOf(offer("b~1", 2, "bike", "Hosszabb tekerés", "90 perc · Z2"), offer("u", 3, "swim", "Úszás, technika", "1500 m"), offer("f", 5, "run", "Hosszabb futás", "12 km · 6:45–7:00/km"))) }
+        try {
+            shown("3 javaslat a tervedhez")
+            shown("A tiéd helyett: Könnyű tekerés, holnap")
+            shown("Elmaradt: Laza futás, tegnap")
+            captureScreenRoboImage("build/outputs/roborazzi/javaslatok.png")
+            rule.onNodeWithContentDescription("Nem kell: Úszás, technika").performScrollTo().performClick()
+            shown("2 javaslat a tervedhez")
+            rule.onNodeWithContentDescription("Jóváhagyom: Hosszabb tekerés").performScrollTo().performClick()
+            shown("Javaslat a tervedhez")
+            val plans = { runBlocking { dao.allPlanned() } }
+            assertEquals(listOf("Hosszabb tekerés"), plans().filter { it.extId == "b" }.map { it.title })
+            assertEquals(null, plans().firstOrNull { it.extId == "u" })
+            rule.onNodeWithContentDescription("Jóváhagyom: Hosszabb futás").performScrollTo().performClick()
+            await { plans().any { it.extId == "f" } && PlanSync.load(rule.activity).offers.isEmpty() }
+            assertEquals(mapOf("u" to false, "b~1" to true, "f" to true), PlanSync.load(rule.activity).decided)
+            rule.onAllNodesWithText("Más nap")[0].performScrollTo().performClick()
+            shown("Mi legyen?")
+            assertEquals(hu.edzes.data.PLANNED, plan(missed).status)
+        } finally { PlanSync.change(rule.activity) { State() } }
     }
 
     private fun back() { rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle() }
@@ -299,7 +332,8 @@ class CardsTest {
         captureScreenRoboImage("build/outputs/roborazzi/uj-rekord.png")
     }
 
-    private val race = Race("Teszt triatlon", today.plusDays(100).toString(), listOf(1.5, 40.0, 10.0), Goal(1.4, 70.0, 14.0), today.plusDays(50).toString())
+    private val race = Race("Teszt triatlon", today.plusDays(100).toString(), listOf(1.5, 40.0, 10.0), Goal(1.4, 70.0, 14.0), today.plusDays(50).toString(),
+        weeks = mapOf(today.monday().toString() to RaceWeek(Goal(1.5, 60.0, 22.0), 4, "Építő", "Hosszabb futás a hétvégén")))
     private val health = HealthState(Health(
         (6L downTo 0L).map { d -> today.minusDays(d).atTime(6, 50).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli().let { Night(it - 11 * 3_600_000, it, emptyList()) } },
         mapOf(Vital.RESTING_HR to (10L downTo 0L).map { Reading(today.minusDays(it), 52.0 + it % 2) }, Vital.HRV to (10L downTo 0L).map { Reading(today.minusDays(it), 61.0 + it % 3) }),

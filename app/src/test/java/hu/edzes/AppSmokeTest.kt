@@ -436,7 +436,7 @@ class AppSmokeTest {
         rule.onNodeWithText("Más edzés indítása vagy beírása").assertIsDisplayed()
 
         // A táblázatból érkező terv: egy mai és egy jövő heti edzés
-        runBlocking { app.db.dao().insertPlanned(Sheet.parsePlan(answer).first) }
+        runBlocking { app.db.dao().insertPlanned(Sheet.rows(answer, "terv").map { it.planned() }) }
         await { rule.onAllNodesWithText("Indítás").fetchSemanticsNodes().size == 1 }
         shot("ma")
         openStart()

@@ -99,3 +99,11 @@ fun replanWeek(planned: List<Planned>, workouts: (Planned) -> Workout, activitie
     place(emptyList())
     return kept.mapIndexed { i, p -> Moved(p, p.copy(date = best[i])) }.filter { it.before != it.after } + (moving - kept.toSet()).map { Moved(it, it.copy(status = SKIPPED)) }
 }
+
+/** A legutóbbi elmaradt edzés (legfeljebb hat napja) és az új napja; a nap null, ha erre a hétre már nem fér be. */
+fun missed(planned: List<Planned>, workouts: (Planned) -> Workout, activities: List<Activity>, today: LocalDate, busy: Set<LocalDate>): Pair<Planned, Long?>? {
+    val p = planned.filter { it.status == PLANNED && it.date in today.toEpochDay() - 6 until today.toEpochDay() }.maxByOrNull { it.date } ?: return null
+    if (p.date < today.monday().toEpochDay()) return p to null
+    val move = replanWeek(planned, workouts, activities, today, busy).firstOrNull { it.before.id == p.id }?.after
+    return p to move?.takeIf { it.status == PLANNED }?.date
+}

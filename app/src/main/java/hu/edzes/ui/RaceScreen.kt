@@ -45,6 +45,8 @@ import hu.edzes.model.dayOfMs
 import hu.edzes.model.kmText
 import hu.edzes.model.monthLanes
 import hu.edzes.model.raceHint
+import hu.edzes.model.thisWeekLanes
+import hu.edzes.model.weekHint
 import hu.edzes.model.weekLanes
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -84,11 +86,23 @@ fun RaceCard(activities: List<Activity>, today: LocalDate, onOpen: () -> Unit) {
                 }
                 Chevron(Color.White)
             }
-            val lanes = monthLanes(race, activities, today)
-            Lanes(lanes, today.dayOfMonth.toFloat() / today.lengthOfMonth())
-            Text(raceHint(lanes, today), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyLarge)
+            val week = thisWeekLanes(race, activities, today)
+            if (week != null) WeekGoal(race, week, today) else {
+                val lanes = monthLanes(race, activities, today)
+                Lanes(lanes, today.dayOfMonth.toFloat() / today.lengthOfMonth())
+                Text(raceHint(lanes, today), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyLarge)
+            }
         }
     }
+}
+
+/** A folyó hét céljai a táblázatból, és mi hiányzik belőlük. */
+@Composable
+private fun WeekGoal(race: Race, lanes: List<Lane>, today: LocalDate) {
+    val week = race.weekOf(today) ?: return
+    Text("E heti cél" + if (week.type.isEmpty()) "" else ", ${week.type.lowercase()} hét", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.8f))
+    Lanes(lanes, null)
+    Text(weekHint(lanes), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyLarge)
 }
 
 /** Sportonként egy sáv; expected: hol kellene most tartani (0–1), vékony jellel. */
@@ -108,6 +122,14 @@ private fun Lanes(lanes: List<Lane>, expected: Float?) = lanes.forEach { l ->
 
 @Composable
 fun RaceDetail(race: Race, activities: List<Activity>, today: LocalDate, onClose: () -> Unit) = DetailPage(race.name, rememberScrollState(), onClose) {
+    thisWeekLanes(race, activities, today)?.let { lanes ->
+        Surface(shape = MaterialTheme.shapes.medium, color = RaceBlue, contentColor = Color.White) {
+            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+                WeekGoal(race, lanes, today)
+                race.weekOf(today)?.note?.takeIf { it.isNotEmpty() }?.let { Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.8f)) }
+            }
+        }
+    }
     Surface(shape = MaterialTheme.shapes.medium, color = RaceBlue, contentColor = Color.White) {
         Column(Modifier.padding(16.dp)) {
             CardTitle("${today.format(MONTH_NAME).replaceFirstChar { it.uppercase() }}i cél", info = "A fehér jel mutatja, hol tartanál egyenletes tempóval. A havi cél a heti cél a hónap heteire számolva, a könnyebb heteket nem vonja le.")

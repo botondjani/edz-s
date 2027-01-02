@@ -9,6 +9,8 @@ import hu.edzes.model.countdown
 import hu.edzes.model.monthLanes
 import hu.edzes.model.raceHint
 import hu.edzes.model.swimMeters
+import hu.edzes.model.thisWeekLanes
+import hu.edzes.model.weekHint
 import hu.edzes.model.weekLanes
 import hu.edzes.sync.Sheet
 import org.junit.Assert.assertEquals
@@ -64,5 +66,15 @@ class RaceTest {
         assertNull(Sheet.parseRace("""{"terv":[]}"""))
         assertNull(Sheet.parseRace("""{"terv":[],"verseny":null}"""))
         assertTrue(runCatching { Sheet.parseRace("""{"terv":[],"verseny":{"name":"Teszt","date":"jövőre","legsKm":[1,2,3]}}""") }.isFailure)
+    }
+
+    @Test fun `heti cel a tablazatbol`() {
+        val r = Sheet.parseRace("""{"verseny":{"name":"Teszt","date":"2030-06-15","legsKm":[1.9,74,21.1],"weeks":{"2030-02-18":{"goal":{"swimKm":1.5,"bikeMin":60,"runKm":12},"count":4,"type":"Építő"}}}}""")!!
+        val today = LocalDate.parse("2030-02-20")   // szerda
+        val lanes = thisWeekLanes(r, listOf(a("swim", "2030-02-18", 1.5, 40), a("run", "2030-02-19", 8.0, 50), a("run", "2030-02-17", 9.0, 50)), today)!!
+        assertEquals(listOf("1,5 / 1,5 km", "0:00 / 1:00 óra", "8,0 / 12,0 km"), lanes.map { it.text })
+        assertEquals("Még hátravan: bringa 1:00 óra, futás 4,0 km.", weekHint(lanes))
+        assertEquals("Megvan a heti cél.", weekHint(lanes.take(1)))
+        assertNull(thisWeekLanes(r, emptyList(), today.plusDays(7)))
     }
 }
