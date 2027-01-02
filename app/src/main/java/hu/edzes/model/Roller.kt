@@ -66,7 +66,7 @@ val COOLDOWN = Block("segment", "Levezetés", durationS = 300, target = "Z1")
 
 /** Könnyű (Z2) tekeréssel innen mennyit haladunk a túrán ennyi idő alatt: (méter, másodperc). Idő nélkül a túra végéig. */
 fun Tour.ride(maxHr: Int, seconds: Int = Int.MAX_VALUE): Pair<Double, Int> {
-    val watts = estimatedWatts((zoneFrom(2, maxHr) + zoneFrom(3, maxHr)) / 2, maxHr, 1)
+    val watts = estimatedWatts(maxHr * 68 / 100, maxHr, 1)   // könnyű tekerés pulzusa, a Z2 alsó fele
     var m = doneM
     var t = 0.0
     while (m < lengthM && t < seconds) {
