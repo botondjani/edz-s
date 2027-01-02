@@ -75,6 +75,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.font.FontWeight
 import hu.edzes.R
@@ -129,8 +135,8 @@ fun TodayScreen(onTraining: () -> Unit, onHealth: () -> Unit) {
     ) {
         Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(greeting(LocalTime.now().hour, name), style = MaterialTheme.typography.headlineLarge)
-                Text(today.format(WEEKDAY_DATE).replaceFirstChar { it.uppercase() } + (race?.let { countdown(it.day, today) }?.let { (n, unit) -> " · $n $unit a versenyig" } ?: ""), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.outline)
+                Text(today.format(WEEKDAY_DATE).replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.headlineLarge)
+                Text(greeting(LocalTime.now().hour, name) + (race?.let { countdown(it.day, today) }?.let { (n, unit) -> " $n $unit a versenyig." } ?: ""), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.outline)
             }
             if (syncing) CircularProgressIndicator(Modifier.offset(x = 12.dp).padding(12.dp).size(24.dp), strokeWidth = 2.dp)
             else IconButton(modifier = Modifier.offset(x = 12.dp), onClick = { scope.launch { Sync.run(ctx.applicationContext) } }) { Glyph(R.drawable.ic_sync, "Szinkronizálás") }
@@ -261,6 +267,8 @@ private fun LeftoverCard() {
     }
 }
 
+private val AMOUNT = Regex("^\\d+(?:[ ,–]\\d+)* ?(?:perc|km|m)(?= ·|$)")
+
 /** A mai edzés: ez a képernyő legfontosabb eleme. Amíg hátravan, teli sportszínnel; utána ugyanolyan csendes, mint a többi kártya. */
 @Composable
 private fun HeroCard(p: Planned, onStart: (Workout, Long?) -> Unit) {
@@ -270,19 +278,30 @@ private fun HeroCard(p: Planned, onStart: (Workout, Long?) -> Unit) {
     val color = sportColor(p.sport)
     var entering by remember { mutableStateOf(false) }
     val solid = p.status == PLANNED && !entering
+    val art = painterResource(sportIcon(p.sport))
     val outside = p.sport == "bike" || p.sport == "indoor" && !ctx.roller
     val ink = if (solid) onSport else MaterialTheme.colorScheme.onSurface
-    Panel(color = if (solid) color else MaterialTheme.colorScheme.surfaceContainer, contentColor = ink) {
+    // A cél eleje („8 km”, „40 perc”) a plakát nagy száma, a többi alatta.
+    val amount = if (solid) workout.target?.let { AMOUNT.find(it) } else null
+    Panel(Modifier.clip(MaterialTheme.shapes.medium).let { m ->
+        if (!solid || entering) m.background(MaterialTheme.colorScheme.surfaceContainer) else m.background(color).drawBehind {
+            // Óriás piktogram, a jobb szélen kilógva, mint egy versenyplakáton.
+            val side = 210.dp.toPx()
+            translate(size.width - side * 0.74f, 20.dp.toPx()) { with(art) { draw(Size(side, side), alpha = 0.16f, colorFilter = ColorFilter.tint(ink)) } }
+        }
+    }, color = Color.Transparent, contentColor = ink) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (solid) Glyph(sportIcon(p.sport), null, Modifier.size(40.dp)) else SportBadge(p.sport, filled = p.status == DONE)
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            if (!solid) SportBadge(p.sport, filled = p.status == DONE)
+            Column(Modifier.weight(1f).padding(start = if (solid) 0.dp else 12.dp, end = 12.dp)) {
                 Text(if (p.status == DONE) "Mára kész" else if (p.status == SKIPPED) "Mára kihagyva" else "Mai edzés", style = MaterialTheme.typography.labelLarge)
-                Text(p.title, style = MaterialTheme.typography.headlineSmall)
+                Text(p.title, style = if (amount != null) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall)
             }
             Box(Modifier.offset(x = 12.dp)) { PlannedMenu(p, onStart, workout) }
         }
+        if (amount != null) Text(amount.value, style = numberStyle(60))
         WorkoutShape(workout, Modifier.padding(top = 12.dp, bottom = 4.dp), color = ink.takeIf { solid })
-        workout.summary().forEach { Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyLarge) }
+        val lines = if (amount == null) workout.summary() else listOf(workout.target!!.removePrefix(amount.value).removePrefix(" · ")).filter { it.isNotBlank() } + workout.summary().drop(1)
+        lines.forEach { Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyLarge) }
         workout.notes?.let { Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium) }
         if (entering) ManualEntry(p.sport, measuredS = null, Modifier.padding(top = 16.dp), plannedM = workout.swimMeters(), onDismiss = { entering = false }) { seconds, meters, from ->
             scope.launch { if (enterActivity(ctx, p.sport, p.title, from!!, seconds, meters, p)) entering = false }

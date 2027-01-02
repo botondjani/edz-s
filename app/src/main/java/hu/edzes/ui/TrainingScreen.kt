@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -105,7 +106,14 @@ fun TrainingScreen() {
                 UndoCard(planned)
             }
         }
-        items(plans, key = { "terv${it.id}" }) { PlannedCard(it, start, showDate = true) }
+        if (plans.isNotEmpty()) item(key = "terv") {
+            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
+                Column { plans.forEachIndexed { i, p ->
+                    if (i > 0) HorizontalDivider(Modifier.padding(start = 72.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    PlannedRow(p, start, showDate = true)
+                } }
+            }
+        }
 
         item { Text("Korábbi edzések", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleLarge) }
         if (activities.isEmpty()) item {

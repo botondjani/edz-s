@@ -116,9 +116,9 @@ fun SettingsScreen() {
         }
         Section("Edzés")
         Group {
-            Entry(SettingsPage.RACE, R.drawable.ic_next, sportColor("bike"), race?.let { "${it.name}, ${fmtDay(it.day)}" } ?: "Nincs megadva")
-            Entry(SettingsPage.PULSE, R.drawable.ic_health, sportColor("run"), "Max ${ctx.maxHr}" + (if (on("live_hr", true)) ", élő pulzus" else "") + if (on("auto_pause", true)) ", automatikus szünet" else "")
-            Entry(SettingsPage.VOICE, R.drawable.ic_run, sportColor("strength"), if (!on("voice", true)) "Kikapcsolva" else
+            Entry(SettingsPage.RACE, R.drawable.ic_next, MaterialTheme.colorScheme.primary, race?.let { "${it.name}, ${fmtDay(it.day)}" } ?: "Nincs megadva")
+            Entry(SettingsPage.PULSE, R.drawable.ic_health, MaterialTheme.colorScheme.primary, "Max ${ctx.maxHr}" + (if (on("live_hr", true)) ", élő pulzus" else "") + if (on("auto_pause", true)) ", automatikus szünet" else "")
+            Entry(SettingsPage.VOICE, R.drawable.ic_run, MaterialTheme.colorScheme.primary, if (!on("voice", true)) "Kikapcsolva" else
                 listOfNotNull("Váltás", "részidő".takeIf { on("say_splits", false) }, "pulzus".takeIf { on("hr_every", false) }, "ivás".takeIf { on("drink", false) }).joinToString(", "))
         }
         Section("Kapcsolatok")
@@ -129,8 +129,8 @@ fun SettingsScreen() {
         }
         Section("Telefon")
         Group {
-            Entry(SettingsPage.WIDGETS, R.drawable.ic_today, sportColor("swim"), "Hat widget a kezdőképernyőre")
-            Entry(SettingsPage.DATA, R.drawable.ic_history, sportColor("other"), "Mentés, betöltés, személyes fájl")
+            Entry(SettingsPage.WIDGETS, R.drawable.ic_today, MaterialTheme.colorScheme.primary, "Hat widget a kezdőképernyőre")
+            Entry(SettingsPage.DATA, R.drawable.ic_history, MaterialTheme.colorScheme.primary, "Mentés, betöltés, személyes fájl")
         }
         val version = remember { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }
         Text("Verzió: $version" + if (syncStatus.isNotEmpty()) "\nUtolsó szinkron: $syncStatus" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
@@ -156,7 +156,7 @@ private fun Entry(page: SettingsPage, icon: Int, color: Color, state: String, st
 /** connected: null, amíg nem tudjuk. */
 @Composable
 private fun Connection(page: SettingsPage, connected: Boolean?) = Entry(
-    page, R.drawable.ic_sync, if (connected == false) MaterialTheme.colorScheme.tertiary else sportColor("football"),
+    page, R.drawable.ic_sync, if (connected == false) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
     when (connected) { true -> "Összekapcsolva"; false -> "Nincs összekapcsolva"; null -> "Ellenőrzöm…" },
     if (connected == false) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outline,
 )

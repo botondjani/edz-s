@@ -10,7 +10,7 @@ import java.time.temporal.ChronoUnit
 @Serializable data class Goal(val swimKm: Double = 0.0, val bikeMin: Double = 0.0, val runKm: Double = 0.0)
 
 /** Egy naptári hét a táblázat heti tervéből. type: "Könnyű", "Építő"…; count: hány edzés. */
-@Serializable data class RaceWeek(val goal: Goal = Goal(), val count: Int = 0, val type: String = "", val note: String = "")
+@Serializable data class RaceWeek(val goal: Goal = Goal(), val count: Int = 0, val hours: Double = 0.0, val type: String = "", val note: String = "")
 
 /** A verseny, amire készülsz. legsKm: úszás, bringa, futás. months: "2027-01" -> heti cél abban a hónapban; ha nincs, a goal érvényes. weeks: hétfő -> annak a hétnek a terve. */
 @Serializable
@@ -56,6 +56,17 @@ fun monthLanes(race: Race, activities: List<Activity>, today: LocalDate): List<L
 /** A folyó hét a táblázat heti céljához; null, ha erre a hétre nincs terv. */
 fun thisWeekLanes(race: Race, activities: List<Activity>, today: LocalDate): List<Lane>? = race.weekOf(today)
     ?.let { w -> lanes(activities.filter { !it.hidden && dayOfMs(it.startMs) in today.monday()..today }, w.goal, 1.0) }
+
+/** A felkészülés egy hete: mennyi a terv, és mennyi volt meg belőle sportonként, percben. */
+class SeasonWeek(val monday: LocalDate, val planMin: Double, val done: Map<String, Double>) { val doneMin = done.values.sum() }
+
+/** Az egész felkészülés hétről hétre a versenyig; üres, ha nincs heti terv. Az első hét előtti edzések nem számítanak bele. */
+fun season(race: Race, activities: List<Activity>): List<SeasonWeek> {
+    val done = activities.filter { !it.hidden }.groupBy { dayOfMs(it.startMs).monday() }
+    return race.weeks.filter { it.value.hours > 0 }.map { (day, w) -> LocalDate.parse(day) to w }.filter { it.first <= race.day }.sortedBy { it.first }.map { (monday, w) ->
+        SeasonWeek(monday, w.hours * 60, done[monday].orEmpty().groupBy { if (isRide(it.sport)) "bike" else if (it.sport == "swim" || it.sport == "run") it.sport else "other" }.mapValues { (_, l) -> l.sumOf { it.durationS } / 60.0 })
+    }
+}
 
 /** Mi hiányzik még a hétből, egy mondatban. */
 fun weekHint(lanes: List<Lane>): String {

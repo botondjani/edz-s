@@ -1,5 +1,6 @@
 package hu.edzes.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,8 +31,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import hu.edzes.UiState
 import hu.edzes.data.Activity
@@ -43,8 +50,10 @@ import hu.edzes.model.Race
 import hu.edzes.model.countdown
 import hu.edzes.model.dayOfMs
 import hu.edzes.model.kmText
+import hu.edzes.model.monday
 import hu.edzes.model.monthLanes
 import hu.edzes.model.raceHint
+import hu.edzes.model.season
 import hu.edzes.model.thisWeekLanes
 import hu.edzes.model.weekHint
 import hu.edzes.model.weekLanes
@@ -52,6 +61,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 private val RACE_DAY = DateTimeFormatter.ofPattern("yyyy. MMMM d.", HU)
+private val MONTH_SHORT = DateTimeFormatter.ofPattern("LLL", HU)
 private val MONTH_NAME = DateTimeFormatter.ofPattern("LLLL", HU)
 
 @Composable
@@ -86,11 +96,56 @@ fun RaceCard(activities: List<Activity>, today: LocalDate, onOpen: () -> Unit) {
                 }
                 Chevron(Color.White)
             }
+            Season(race, activities, today)
             val week = thisWeekLanes(race, activities, today)
             if (week != null) WeekGoal(race, week, today) else {
                 val lanes = monthLanes(race, activities, today)
                 Lanes(lanes, today.dayOfMonth.toFloat() / today.lengthOfMonth())
                 Text(raceHint(lanes, today), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+    }
+}
+
+/**
+ * A szezon szintrajza: minden hét egy oszlop a versenyig. Halvány a terv, színes, ami megvolt belőle, sportonként.
+ * A fehér jel a mostani hét, a két pont a próba és a verseny hete.
+ */
+@Composable
+private fun Season(race: Race, activities: List<Activity>, today: LocalDate) {
+    val weeks = remember(race, activities) { season(race, activities) }
+    if (weeks.size < 4) return
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelSmall.copy(color = Color.White.copy(alpha = 0.8f))
+    val colors = listOf("swim", "bike", "run", "other").map { it to sportColor(it, dark = true) }
+    val test = race.test?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    val top = weeks.maxOf { maxOf(it.planMin, it.doneMin) }
+    val now = weeks.firstOrNull { it.monday == today.monday() }
+    val say = "A felkészülés ${weeks.size} hete. Terv erre a hétre: ${fmtHours(((now?.planMin ?: 0.0) * 60).toInt())}, megvan: ${fmtHours(((now?.doneMin ?: 0.0) * 60).toInt())}."
+    Canvas(Modifier.padding(top = 16.dp).fillMaxWidth().height(124.dp).semantics { contentDescription = say }) {
+        val label = 18.dp.toPx()
+        val head = 20.dp.toPx()
+        val base = size.height - label
+        val step = size.width / weeks.size
+        val bar = step * 0.68f
+        fun h(min: Double) = (min / top * (base - head)).toFloat()
+        // A legmagasabb hét órában: ehhez mérhető a többi.
+        drawLine(Color.White.copy(alpha = 0.2f), Offset(0f, head), Offset(size.width, head), 1.dp.toPx())
+        drawText(measurer.measure("${kmText(top / 60 * 1000)} óra", style), topLeft = Offset(0f, 0f))
+        var free = 0f
+        weeks.forEachIndexed { i, w ->
+            val x = i * step + (step - bar) / 2
+            val current = w === now
+            drawRect(Color.White.copy(alpha = if (current) 0.5f else 0.2f), Offset(x, base - h(w.planMin)), Size(bar, h(w.planMin)))
+            var y = base
+            colors.forEach { (sport, color) -> w.done[sport]?.let { y -= h(it); drawRect(color, Offset(x, y), Size(bar, h(it))) } }
+            val end = w.monday.plusDays(6)
+            if (test != null && test in w.monday..end || race.day in w.monday..end)
+                drawCircle(Color.White, 3.5.dp.toPx(), Offset(x + bar / 2, base - h(maxOf(w.planMin, w.doneMin)) - 7.dp.toPx()))
+            if (current) drawRect(Color.White, Offset(x - 1.dp.toPx(), base + 2.dp.toPx()), Size(bar + 2.dp.toPx(), 3.dp.toPx()))
+            // A hónap neve az első hetéhez kerül, ha odafér.
+            if (i == 0 || w.monday.month != weeks[i - 1].monday.month) measurer.measure(w.monday.plusDays(if (i == 0) 6 else 0).format(MONTH_SHORT), style).let { t ->
+                if (x >= free && x + t.size.width <= size.width) { drawText(t, topLeft = Offset(x, size.height - t.size.height)); free = x + t.size.width + 6.dp.toPx() }
             }
         }
     }

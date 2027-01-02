@@ -212,29 +212,32 @@ fun PlannedMenu(p: Planned, onStart: (Workout, Long?) -> Unit, workout: Workout)
 }
 
 @Composable
-fun PlannedCard(p: Planned, onStart: (Workout, Long?) -> Unit, showDate: Boolean = false, change: Boolean = false) {
+fun PlannedCard(p: Planned, onStart: (Workout, Long?) -> Unit, showDate: Boolean = false, change: Boolean = false) =
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) { PlannedRow(p, onStart, showDate, change) }
+
+/** Egy tervezett edzés sora, kártya nélkül: több egymás alatt egy közös kártyára kerül. */
+@Composable
+fun PlannedRow(p: Planned, onStart: (Workout, Long?) -> Unit, showDate: Boolean = false, change: Boolean = false) {
     val workout = remember(p.workoutJson) { p.workout() }
-    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
-        Row(Modifier.padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            SportBadge(p.sport, filled = p.status == DONE)
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                val state = when (p.status) { DONE -> "Kész"; SKIPPED -> "Kihagyva"; else -> null }
-                listOfNotNull(if (showDate) fmtDay(LocalDate.ofEpochDay(p.date)) else null, state).takeIf { it.isNotEmpty() }?.let {
-                    Text(it.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(p.title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium)
-                    workout.notes?.takeIf { workout.summary().isNotEmpty() }?.let { Info(it) }
-                }
-                workout.summary().ifEmpty { listOfNotNull(workout.notes) }.forEach {
-                    Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (change && p.status == PLANNED) LinkButton("Változtatnék") { UiState.change = ChangeRequest(p.id) }
+    Row(Modifier.padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        SportBadge(p.sport, filled = p.status == DONE)
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            val state = when (p.status) { DONE -> "Kész"; SKIPPED -> "Kihagyva"; else -> null }
+            listOfNotNull(if (showDate) fmtDay(LocalDate.ofEpochDay(p.date)) else null, state).takeIf { it.isNotEmpty() }?.let {
+                Text(it.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)
             }
-            if (p.status == PLANNED)
-                IconButton(onClick = { onStart(workout, p.id) }) { Glyph(R.drawable.ic_play, "${p.title} indítása", tint = sportColor(p.sport)) }
-            PlannedMenu(p, onStart, workout)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(p.title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium)
+                workout.notes?.takeIf { workout.summary().isNotEmpty() }?.let { Info(it) }
+            }
+            workout.summary().ifEmpty { listOfNotNull(workout.notes) }.forEach {
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (change && p.status == PLANNED) LinkButton("Változtatnék") { UiState.change = ChangeRequest(p.id) }
         }
+        if (p.status == PLANNED)
+            IconButton(onClick = { onStart(workout, p.id) }) { Glyph(R.drawable.ic_play, "${p.title} indítása", tint = sportColor(p.sport)) }
+        PlannedMenu(p, onStart, workout)
     }
 }
 

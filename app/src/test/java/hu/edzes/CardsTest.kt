@@ -143,7 +143,7 @@ class CardsTest {
         try {
             shown("3 javaslat a tervedhez")
             shown("A tiéd helyett: Könnyű tekerés, holnap")
-            shown("Elmaradt: Laza futás, tegnap")
+            shown("Elmaradt: Laza futás")
             captureScreenRoboImage("build/outputs/roborazzi/javaslatok.png")
             rule.onNodeWithContentDescription("Nem kell: Úszás, technika").performScrollTo().performClick()
             shown("2 javaslat a tervedhez")
@@ -333,7 +333,7 @@ class CardsTest {
     }
 
     private val race = Race("Teszt triatlon", today.plusDays(100).toString(), listOf(1.5, 40.0, 10.0), Goal(1.4, 70.0, 14.0), today.plusDays(50).toString(),
-        weeks = mapOf(today.monday().toString() to RaceWeek(Goal(1.5, 60.0, 22.0), 4, "Építő", "Hosszabb futás a hétvégén")))
+        weeks = (-3L..14L).associate { w -> today.monday().plusWeeks(w).toString() to RaceWeek(Goal(1.5, 60.0, 22.0), 4, listOf(4.0, 4.5, 5.0, 3.0)[(w + 3).toInt() % 4] + (w + 3) / 6.0 * if (w > 11) 0 else 1, "Építő", "Hosszabb futás a hétvégén") })
     private val health = HealthState(Health(
         (6L downTo 0L).map { d -> today.minusDays(d).atTime(6, 50).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli().let { Night(it - 11 * 3_600_000, it, emptyList()) } },
         mapOf(Vital.RESTING_HR to (10L downTo 0L).map { Reading(today.minusDays(it), 52.0 + it % 2) }, Vital.HRV to (10L downTo 0L).map { Reading(today.minusDays(it), 61.0 + it % 3) }),

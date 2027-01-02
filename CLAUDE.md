@@ -28,6 +28,7 @@ Személyes Android edzőapp (Kotlin, Compose, Room, Health Connect, `hu.edzes`).
 - Indítás után 5 mp visszaszámlálás. Félbeszakadt edzés folytatásakor nincs.
 - Az olvashatóság és a használhatóság ugyanolyan fontos, mint a funkció: kártyánként egy kérdés, elöl nagy szám és egy rövid mondat,
   a diagram és a magyarázat koppintásra nyílik; 12 sp-nél kisebb betű nincs.
+- A Ma kártya plakát: nagy szám és kilógó piktogram. A verseny kártyáján a szezon szintrajza: minden hét egy oszlop a versenyig.
 - Színek: a gombok sötétkékek, mert az élénk színek a sportoké (narancs = futás). Hátralévő mai edzés és gyorsindítás teli sportszínnel, a verseny
   sötétkék, az éjszaka lila-kék kártya. A `Theme.kt` és a két `colors.xml` színeit együtt kell változtatni; teli színen a szöveg legalább 4,5:1.
 - Minden oldal és kártya margója 16 dp, a szöveges gomb `LinkButton` (a szöveggel egy vonalban), az egymás alatti számok egyforma oszlopokban.
@@ -40,6 +41,7 @@ Személyes Android edzőapp (Kotlin, Compose, Room, Health Connect, `hu.edzes`).
 - Minden oldal görgetése `pageScroll`, hogy a tetején és az alján ugyanúgy, ellenállással rugózzon.
 - Minden widget egy sor magas (4×1, a visszaszámláló 2×1).
 - Személyes adat csak a telefonra betöltött fájlból vagy a táblázatból jön (`Profiles`).
+- A terv és a táblázat két irányban szinkronizál (`docs/tabla-script.md`). Ami a telefonon módosult, az az érvényes; más változata csak javaslat.
 - A terv csak jóváhagyás után változik. Könnyebb napot csak két mai jelnél javasol az app.
 - Könnyű futáson a pulzus előrébb való, mint a tempó: emelkedőn és Z2-től nem sürget az app, lejtőn nem fékez. Résztávnál a tempó számít, kivéve emelkedőn.
 - A pulzuszónák alsó határa a max pulzus 65, 78, 85 és 92%-a (Z2–Z5). Valódi futásokhoz van igazítva, szándékosan nem a Strava beosztása.
@@ -52,7 +54,7 @@ Személyes Android edzőapp (Kotlin, Compose, Room, Health Connect, `hu.edzes`).
 
 ## Telefonon még nem igazolt
 Kis ablak videó fölött, a videó halkulása bemondáskor, a Strava elfogadja-e a virtuális tekerést, a becsült görgős táv,
-térkép, Strava-feltöltés, automatikus szünet valódi futáson, alvás a táblázatban, verseny a táblázatból, a widgetek kompakt alakja, a rugózás érzete és a „Kitétel” gomb.
+térkép, Strava-feltöltés, automatikus szünet valódi futáson, alvás a táblázatban, verseny a táblázatból, a kétirányú szinkron, a widgetek kompakt alakja, a rugózás érzete és a „Kitétel” gomb.
 
 ## Ötletek, még nincs döntés
 1. Kerékszenzor a görgő távjához.
