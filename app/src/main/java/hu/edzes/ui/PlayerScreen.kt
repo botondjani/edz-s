@@ -310,7 +310,7 @@ private fun BigPages(state: PlayerState, modifier: Modifier, full: @Composable C
                     else -> {
                         val splits = state.splitRows()
                         if (splits.isEmpty()) Text("A részidők az első 100 méter után jelennek meg itt.", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-                        else SplitRows(splits, state.workout.sport, Modifier.weight(100f).pageScroll(rememberScrollState()), sizeSp = 24)
+                        else SplitRows(splits, state.workout.sport, Modifier.weight(100f).pageScroll(rememberScrollState()).padding(top = 16.dp), sizeSp = 24)
                     }
                 }
                 Spacer(Modifier.weight(1f))

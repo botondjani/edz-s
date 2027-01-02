@@ -45,25 +45,26 @@ fun SplitRows(rows: List<SplitRow>, sport: String, modifier: Modifier = Modifier
     val color = sportColor(sport)
     val pulse = rows.any { it.hr != null }
     fun width(chars: Float) = (sizeSp * chars).dp
+    val label = 60.dp
     val scale = LocalDensity.current.fontScale
     val small = MaterialTheme.typography.labelMedium
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (header) Row {
-            Text(paceUnit(sport), Modifier.weight(1f).padding(start = width(3.6f) * scale), style = small, color = muted)
+            Text(paceUnit(sport), Modifier.weight(1f).padding(start = label * scale), style = small, color = muted)
             if (pulse) Text("pulzus", style = small, color = muted)
         }
         rows.forEach { r ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(r.label, Modifier.width(width(3.6f) * scale), style = MaterialTheme.typography.bodyMedium, color = if (r.live) MaterialTheme.colorScheme.onSurface else muted, maxLines = 1, softWrap = false)
-                Text(fmtPace(r.paceS, sport), Modifier.width(width(3f) * scale), style = numberStyle(sizeSp), maxLines = 1, softWrap = false)
+                Text(r.label, Modifier.width(label * scale), style = MaterialTheme.typography.bodyMedium, color = if (r.live) MaterialTheme.colorScheme.onSurface else muted, maxLines = 1, softWrap = false)
+                Text(fmtPace(r.paceS, sport), Modifier.width(width(2.7f) * scale), style = numberStyle(sizeSp), maxLines = 1, softWrap = false)
                 Box(Modifier.weight(1f).height(sizeSp.dp)) {
                     Box(
                         Modifier.fillMaxWidth(splitShare(r.paceS, fastestS)).fillMaxHeight().clip(RoundedCornerShape(4.dp))
                             .background(color.copy(alpha = if (r.live) 0.35f else 1f)),
                     )
                 }
-                if (pulse) Text(r.hr?.toString() ?: "–", Modifier.width(width(2.4f) * scale), style = numberStyle(sizeSp), color = muted, textAlign = TextAlign.End, maxLines = 1, softWrap = false)
+                if (pulse) Text(r.hr?.toString() ?: "–", Modifier.width(width(2f) * scale), style = numberStyle(sizeSp), color = muted, textAlign = TextAlign.End, maxLines = 1, softWrap = false)
             }
         }
     }
