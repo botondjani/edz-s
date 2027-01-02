@@ -129,7 +129,7 @@ fun ActivityCard(a: Activity, onClick: () -> Unit) = Surface(onClick, Modifier.f
 private fun ExerciseRoute.points() = route.map { TrackPoint(it.time.toEpochMilli(), it.latitude, it.longitude, it.altitude?.inMeters) }
 
 /** Ami a térképhez és a görbékhez kell, előre kiszámolva (háttérszálon, hogy a képernyő ne akadjon). */
-private class Curves(points: List<TrackPoint>, sport: String) {
+private class Curves(private val points: List<TrackPoint>, sport: String) {
     private val track = points.filter { it.lat != null && it.lon != null }.map { Triple(it.timeMs, it.lat!!, it.lon!!) }
     val route = track.map { it.second to it.third }
     val heat = if (sport == "football") heatmap(track) else null
@@ -142,6 +142,7 @@ private class Curves(points: List<TrackPoint>, sport: String) {
     val pace = if (heat != null) emptyList() else paceSeries(track).filter { it.second < 1200 }
         .map { (ms, s) -> at(ms) to if (isRide(sport)) 3600 / s else if (sport == "swim") s / 10 else s }
     val hr = points.filter { it.hr != null }.map { at(it.timeMs) to it.hr!!.toFloat() }
+    fun avgHr(from: Long, to: Long) = points.filter { it.hr != null && it.timeMs in from..to }.takeIf { it.isNotEmpty() }?.map { it.hr!! }?.average()?.toInt()
     val drift = if (sport == "run") pulseDrift(points) else null
     val minutes = (length / 60_000.0).let { m -> minuteTicks(m).map { (it / m).toFloat() to "$it p" } }
 }
@@ -296,15 +297,21 @@ fun ActivityDialog(a: Activity, onDismiss: () -> Unit) {
                 }
 
                 val laps = logs.filter { it.distanceM != null && it.durationS != null }
-                if (laps.isNotEmpty()) {
-                    Section("Részidők")
-                    var splitTotal = 0.0
-                    laps.forEach { lap ->
+                val (splits, parts) = laps.partition { it.exercise == PlayerService.SPLIT && it.distanceM!! > 0 }
+                if (splits.isNotEmpty()) {
+                    Section("Részidők", info = "Minél gyorsabb voltál, annál hosszabb a sáv.")
+                    val full = splits.maxOf { it.distanceM!! }
+                    SplitRows(splits.mapIndexed { i, s ->
+                        // Az utolsó, csonka kilométernél a hossza látszik.
+                        val label = if (s.distanceM!! >= full) "${((i + 1) * full / 1000).toInt()}. km" else "%.2f km".format(HU, s.distanceM / 1000)
+                        SplitRow(label, (s.durationS!! / (s.distanceM / 1000)).toInt(), if (s.startMs != null && s.endMs != null) c?.avgHr(s.startMs, s.endMs) else null)
+                    }.filter { it.paceS > 0 }, a.sport)
+                }
+                if (parts.isNotEmpty()) {
+                    Section("Szakaszok")
+                    parts.forEach { lap ->
                         Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-                            // A kilométeres részidőket a megtett össztávval jelöljük: "1 km", "2 km", … "5,34 km".
-                            val label = if (lap.exercise != PlayerService.SPLIT) lap.exercise
-                            else { splitTotal += lap.distanceM!!; "${fmtMeters(splitTotal.toInt())}-ig" }
-                            Text(label, Modifier.weight(2f))
+                            Text(lap.exercise, Modifier.weight(2f))
                             Text(fmtMeters(lap.distanceM!!.toInt()), Modifier.weight(1f))
                             Text(fmtClock(lap.durationS!!.toLong()), Modifier.weight(1f))
                             Text(

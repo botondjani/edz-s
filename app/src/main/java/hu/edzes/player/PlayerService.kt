@@ -100,6 +100,9 @@ data class PlayerState(
     val hrStatus: String? = null,    // a pulzusmérő kapcsolatának állapota (null = élő pulzus kikapcsolva)
     val splits: List<Int> = emptyList(),   // kilométerenkénti (kerékpárnál 5 km-es) részidők, mp
     val splitM: Int = 1000,
+    val splitMs: Long = 0,           // a most futó kilométeren eltöltött idő…
+    val splitHrNow: Int? = null,     // …és átlagpulzusa
+    val splitHr: List<Int?> = emptyList(),   // a lezárt részidők átlagpulzusa
     val gear: Int? = null,           // görgőn az ajánlott fokozat
     val speedKmh: Double? = null,    // görgőn a becsült sebesség
     val tour: Tour? = null,          // görgőn a virtuális túra…
@@ -176,6 +179,7 @@ class PlayerService : Service() {
     private var savedAtMs = 0L
     private var stepStartMs = 0L     // az aktuális lépés kezdete óra szerint
     private val splitEnds = mutableListOf<Long>()
+    private val splitHr = mutableListOf<Int?>()
     private var finishing = false
     private val recent = ArrayDeque<Pair<Long, Double>>()   // (edzésidő ms, össztáv m) a tempóhoz
     private lateinit var splits: Splits
@@ -391,11 +395,16 @@ class PlayerService : Service() {
         recent += engine.totalMs to totalDistM
         while (recent.size > 2 && engine.totalMs - recent.first().first > 30_000) recent.removeFirst()
         splits.update(totalDistM, engine.totalMs)?.let {
+            splitHr += avgHr(splitEnds.lastOrNull() ?: startWallMs)
             splitEnds += System.currentTimeMillis()
             if (prefs.getBoolean("say_splits", false)) announceSplit(it)
         }
         handle(engine.addDistance(d.toDouble()))
     }
+
+    /** Átlagpulzus két (óra szerinti) időpont között; hátulról keres, mert többnyire a legfrissebb rész kell. */
+    private fun avgHr(from: Long, to: Long = Long.MAX_VALUE): Int? =
+        hrSamples.takeLastWhile { it.first >= from }.filter { it.first < to }.takeIf { it.isNotEmpty() }?.map { it.second }?.average()?.toInt()
 
     private fun zoneNow() = heartRate?.let { zoneOf(it, maxHr) }
 
@@ -448,6 +457,7 @@ class PlayerService : Service() {
             hrSamples += Sessions.heartRates(this).mapNotNull { p -> p.hr?.let { p.timeMs to it } }
             savedPoints = track.size
             savedHr = hrSamples.size
+            splitEnds.forEachIndexed { i, end -> splitHr += avgHr(splitEnds.getOrNull(i - 1) ?: startWallMs, end) }
         }
         hrEvery = prefs.getBoolean("hr_every", false)
         if (AutoPause.supports(w.sport) && prefs.getBoolean("auto_pause", true)) autoPause = AutoPause(w.sport)
@@ -541,7 +551,7 @@ class PlayerService : Service() {
             workout, engine.index, engine.steps.size, engine.current, engine.next,
             engine.stepMs, engine.totalMs, engine.stepDistM, engine.paused, gps,
             totalDistM, pace(), heartRate, engine.remainingMs()?.let { (it + 999) / 1000 },
-            zoneNow(), targetZone(target()), targetPace(target()), driftNow(), hrStatus, splits.times.toList(), splits.splitM,
+            zoneNow(), targetZone(target()), targetPace(target()), driftNow(), hrStatus, splits.times.toList(), splits.splitM, engine.totalMs - splits.lastMs, avgHr(splitEnds.lastOrNull() ?: startWallMs), splitHr.toList(),
             gear(), speedMs?.takeIf { roller }?.let { it * 3.6 }, tour, tourM(), autoPaused, secondsToStart(), reached(),
         )
         if (shownStep != engine.index) {

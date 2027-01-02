@@ -1,5 +1,6 @@
 package hu.edzes.ui
 
+import androidx.compose.foundation.rememberScrollState
 import hu.edzes.player.goalText
 import hu.edzes.model.swimMeters
 import androidx.activity.compose.BackHandler
@@ -148,7 +149,7 @@ fun PlayerScreen(state: PlayerState) {
             else if (state.stepCount > 0) LinearProgressIndicator(
                 progress = { state.index.toFloat() / state.stepCount }, modifier = Modifier.fillMaxWidth().padding(top = 16.dp), color = color,
             )
-            if (state.workout.sport in BIG_NUMBER_SPORTS) BigPages(state, Modifier.weight(1f)) { PlayerBody(state, entered) } else PlayerBody(state, entered)
+            if (state.workout.sport in BIG_NUMBER_SPORTS) BigPages(state, Modifier.weight(1f)) { rows -> PlayerBody(state, entered, rows) } else PlayerBody(state, entered)
 
             Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundButton(R.drawable.ic_prev, "Vissza", 60.dp, enabled = state.index > 0) { Player.prev() }
@@ -196,7 +197,7 @@ fun PlayerScreen(state: PlayerState) {
 
 /** Az edzés közepe: mi megy most, mennyi van hátra, és a mért adatok. */
 @Composable
-private fun ColumnScope.PlayerBody(state: PlayerState, entered: MutableMap<String, Pair<String, String>>) {
+private fun ColumnScope.PlayerBody(state: PlayerState, entered: MutableMap<String, Pair<String, String>>, splitRows: Int = 0) {
     val step = state.step
     val cardio = isCardio(state.workout.sport)
     val indoor = isIndoor(state.workout.sport)
@@ -264,13 +265,8 @@ private fun ColumnScope.PlayerBody(state: PlayerState, entered: MutableMap<Strin
     }
     if (state.heartRate != null) ZoneBar(state.zone, state.targetZone)
     else state.hrStatus?.let { Text("Pulzusmérő: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline) }
-    if (state.splits.isNotEmpty()) {
-        val unit = state.splitM / 1000
-        Text(
-            state.splits.withIndex().toList().takeLast(3).joinToString("   ") { (i, s) -> "${(i + 1) * unit}. km  ${fmtClock(s.toLong())}" },
-            Modifier.fillMaxWidth().padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
-        )
-    }
+    val splits = state.splitRows()
+    SplitRows(splits.take(splitRows), state.workout.sport, Modifier.padding(top = 12.dp), header = false, fastestS = splits.minOfOrNull { it.paceS })
     if (state.gear != null) Unit else if (indoor) Text(
         "Úszás közben az időt mérem. A távot a végén írod be, a pulzust az óra adja hozzá.",
         Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
@@ -284,14 +280,16 @@ private val BIG_NUMBER_SPORTS = setOf("run", "bike", "walk")
 
 /** Oldalra húzva egyszerre csak egy-két óriási szám, hogy futás közben is leolvasható legyen; az első oldal a teljes nézet. */
 @Composable
-private fun BigPages(state: PlayerState, modifier: Modifier, full: @Composable ColumnScope.() -> Unit) {
+private fun BigPages(state: PlayerState, modifier: Modifier, full: @Composable ColumnScope.(Int) -> Unit) {
     val pager = rememberPagerState { 4 }
     HorizontalPager(pager, modifier) { page ->
         BoxWithConstraints(Modifier.fillMaxSize()) {
             // A számok a kijelzőhöz igazodnak, így kis telefonon és nagyított betűvel sem lógnak ki.
             val size = with(LocalDensity.current) { minOf(maxWidth * 0.32f, maxHeight * 0.24f).toSp().value.toInt() }
+            val fontScale = LocalDensity.current.fontScale
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (page == 0) return@Column full()
+                // Kis kijelzőn vagy nagy betűvel csak a mostani kilométer fér ki, a többi a negyedik oldalon van.
+                if (page == 0) return@Column full(((this@BoxWithConstraints.maxHeight.value / fontScale - 430) / 30).toInt().coerceIn(1, 3))
                 Text(listOfNotNull("Terven túl ${stepClock(state)}".takeIf { state.reached != null }, state.step?.title, state.step?.let { if (it.distanceM != null) "még " + fmtMeters((it.distanceM - state.stepDistM).toInt().coerceAtLeast(0)) else if (it.durationS != null) "még " + stepClock(state) else null }).joinToString(" · "), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleLarge, maxLines = 1)
                 Spacer(Modifier.height(8.dp))
                 StatusLine(state)
@@ -310,14 +308,9 @@ private fun BigPages(state: PlayerState, modifier: Modifier, full: @Composable C
                         ZoneBar(state.zone, state.targetZone)
                     }
                     else -> {
-                        val unit = state.splitM / 1000
-                        if (state.splits.isEmpty()) Text("A részidők az első $unit km után jelennek meg itt.", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-                        state.splits.withIndex().toList().takeLast(4).reversed().forEach { (i, s) ->
-                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("${(i + 1) * unit}. km", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(fmtClock(s.toLong()), style = numberStyle(size / 2), maxLines = 1)
-                            }
-                        }
+                        val splits = state.splitRows()
+                        if (splits.isEmpty()) Text("A részidők az első 100 méter után jelennek meg itt.", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+                        else SplitRows(splits, state.workout.sport, Modifier.weight(100f).pageScroll(rememberScrollState()), sizeSp = 24)
                     }
                 }
                 Spacer(Modifier.weight(1f))

@@ -149,7 +149,7 @@ class AppSmokeTest {
         shot("futas-piheno")
         move(91)
         rule.onNodeWithText("2/6. kör").assertIsDisplayed()
-        rule.onNodeWithText("1. km  1:", substring = true).assertIsDisplayed()   // kilométeres részidő a képernyőn
+        rule.onNodeWithText("1. km").assertIsDisplayed()   // kilométeres részidő a képernyőn
         shot("futas-reszidok")
         move(20)
         // 10 mp-enként lemezre kerül az állapot: összeomlás után innen folytatható.

@@ -227,11 +227,32 @@ class CardsTest {
     }
 
     @Test fun `nagy szamok pulzussal`() {
-        show { PlayerScreen(PlayerState(Workout("Könnyű futás", "run", target = "40 perc · Z2"), 0, 1, Step("Könnyű futás", "Z2", durationS = 2400), null, 1_210_000, 1_210_000, 3450.0, false, true, 3450.0, 351, 142, 1190, 2, 2, splits = listOf(355, 349, 351))) }
+        show { PlayerScreen(PlayerState(Workout("Könnyű futás", "run", target = "40 perc · Z2"), 0, 1, Step("Könnyű futás", "Z2", durationS = 2400), null, 1_210_000, 1_210_000, 3450.0, false, true, 3450.0, 351, 142, 1190, 2, 2, splits = listOf(355, 349, 391), splitMs = 155_000, splitHrNow = 144, splitHr = listOf(131, 139, 142))) }
+        // A mostani kilométer az eddigi átlagával: 450 m 2:35 alatt.
+        rule.onNodeWithText("4. km").assertExists()
+        rule.onNodeWithText("5:44").assertExists()
         captureScreenRoboImage("build/outputs/roborazzi/futas-teljes-nezet.png")
         repeat(2) { rule.onRoot().performTouchInput { swipeLeft(right * 0.8f, right * 0.2f) }; rule.waitForIdle() }
         rule.onNodeWithText("könnyű").assertExists()
         captureScreenRoboImage("build/outputs/roborazzi/futas-nagy-pulzus.png")
+        rule.onRoot().performTouchInput { swipeLeft(right * 0.8f, right * 0.2f) }; rule.waitForIdle()
+        captureScreenRoboImage("build/outputs/roborazzi/futas-km-savok.png")
+    }
+
+    @Test @Config(qualifiers = "hu-w360dp-h740dp-420dpi") fun `reszidok kis kijelzon nagy betuvel`() {
+        val s = PlayerState(Workout("Könnyű futás", "run", target = "40 perc · Z2"), 0, 1, Step("Könnyű futás", "Z2", durationS = 2400), null, 1_210_000, 1_210_000, 3450.0, false, true, 3450.0, 351, 142, 1190, 2, 2, splits = listOf(355, 349, 391), splitMs = 155_000, splitHrNow = 144, splitHr = listOf(131, null, 142))
+        show {
+            val d = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, 1.3f)) { PlayerScreen(s) }
+        }
+        rule.onNodeWithText("4. km").assertExists()
+        captureScreenRoboImage("build/outputs/roborazzi/futas-kicsi-nagybetu.png")
+        repeat(3) { rule.onRoot().performTouchInput { swipeLeft(right * 0.8f, right * 0.2f) }; rule.waitForIdle() }
+        captureScreenRoboImage("build/outputs/roborazzi/futas-kicsi-km-savok.png")
+        // A tízszázalékos lassulás jól látszik, de a sáv sosem tűnik el.
+        assertEquals(1f, hu.edzes.ui.splitShare(350, 350), 0.001f)
+        assertEquals(0.7f, hu.edzes.ui.splitShare(400, 360), 0.001f)
+        assertEquals(0.15f, hu.edzes.ui.splitShare(900, 300), 0.001f)
     }
 
     @Test fun `terven tul megy tovabb es latszik`() {
