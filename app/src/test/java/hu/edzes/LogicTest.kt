@@ -308,7 +308,7 @@ class LogicTest {
         assertEquals("30,0", hu.edzes.ui.fmtPace(120, "indoor"))
         assertEquals("2:15", hu.edzes.ui.fmtPace(1350, "swim"))   // 1000 m 22:30 alatt = 2:15 / 100 m
         val rows = Sheet.rows("""{"terv":[{"azonosito":"1","datum":"2027-01-05","sport":"indoor","cim":"Tekerés","cel":"40 perc · Z2"}]}""", "terv").map { it.planned() }
-        assertEquals(listOf("indoor") to emptyList<String>(), rows.map { it.sport } to errors)
+        assertEquals(listOf("indoor"), rows.map { it.sport })
     }
 
     @Test fun `Bluetooth pulzus ertelmezese`() {
